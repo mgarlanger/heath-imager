@@ -204,6 +204,10 @@ Track::writeToFile(std::ofstream &file)
 bool
 Track::writeH8D(std::ofstream &file)
 {
+    // H8D is a flat image, so a missing sector is written as zeros to keep
+    // every following sector at its expected offset.
+    static const char emptySector[256] = { 0 };
+
     for (uint8_t i = 0; i < 10; i++)
     {
         Sector *sector = getSector(i);
@@ -214,7 +218,8 @@ Track::writeH8D(std::ofstream &file)
         }
         else
         {
-            return false;
+            printf("Side %d Track %d Sector %d missing, writing zeros\n", side_m, track_m, i);
+            file.write(emptySector, sizeof(emptySector));
         }
     }
 

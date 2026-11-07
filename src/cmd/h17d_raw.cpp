@@ -40,8 +40,11 @@ int main(int argc, char *argv[]) {
 
     image->analyze();
 
-    image->saveAsRaw(outfile.c_str());
-    
+    if (!image->saveAsRaw(outfile.c_str()))
+    {
+        printf("Unable to save file\n");
+    }
+
     if (image)
     {
         delete image;

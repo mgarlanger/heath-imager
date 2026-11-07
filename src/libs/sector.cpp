@@ -175,12 +175,18 @@ bool
 Sector::writeToH8D(std::ofstream &file)
 {
 
-    uint16_t pos = getSectorDataOffset();
-
-    // write out the sector
+    // write out the sector, or zeros if there is no data, so the image keeps its layout
     if (buf_m)
     {
+        uint16_t pos = getSectorDataOffset();
+
         file.write((const char*) &buf_m[pos], 256);
+    }
+    else
+    {
+        static const char emptySector[256] = { 0 };
+
+        file.write(emptySector, sizeof(emptySector));
     }
 
     return true;

@@ -22,7 +22,7 @@ BYTE volume_m;
 bool cpmMode = false;
 
 
-void printUsage(char *name)
+[[noreturn]] void printUsage(char *name)
 {
     printf("%s (v1.02)\n", name);
     printf("Usage:\n");
@@ -115,29 +115,16 @@ void writeTrackHDOS(FILE *file, int track, int head)
     fputc(0x08, file);
     fputc(0x09, file);
     fputc(0x0a, file);
-	
+
     for (int sect = 0; sect < 10; sect++)
     {
-
         writeSector(file, track, sect + 1);
     }
-
-
 }
 
 void writeTrackCPM(FILE *file, int track, int head)
 {
-
     writeTrackHeader(file, track, head);
-
-    /*// FM 300 kbps
-    fputc(0x01, file);
-    fputc(track & 0xff, file);
-    fputc(head & 0x01, file);
-    // sectors per track (10)
-    fputc(0x0a, file);
-    // sector size (256)
-    fputc(0x01, file);*/
 
     // sector numbering map
     fputc(0x01, file);
@@ -151,7 +138,7 @@ void writeTrackCPM(FILE *file, int track, int head)
     fputc(0x07, file);
     fputc(0x04, file);
 
-    // 
+    // logical to physical sector mapping
     int logicalMap[10] = { 1, 5, 9, 3, 7, 2, 6, 10, 4, 8 };
     // sector order
     int interleave[10] = { 1, 8, 5, 2, 9, 6, 3, 10, 7, 4 };
@@ -183,7 +170,7 @@ void saveIMD(const char *name)
             }
         }
         fclose(file);
-        printf("Save h17raw(%s): Success\n", name);
+        printf("Save IMD(%s): Success\n", name);
     }
     else
     {
@@ -197,9 +184,14 @@ int main(int argc, char *argv[])
 
     if (argc == 4)
     {
-        if (strncmp(argv[1], "-c", 3) == 0)
+        if (strcmp(argv[1], "-c") == 0)
         {
             cpmMode = true;
+        }
+        else if (strcmp(argv[1], "-h") != 0)
+        {
+            printf("Unknown option: %s\n", argv[1]);
+            printUsage(argv[0]);
         }
         in_name = argv[2];
         out_name = argv[3];
@@ -219,7 +211,6 @@ int main(int argc, char *argv[])
 
     if (loadH8D(in_name))
     {
-        //processDisk();
         saveIMD(out_name);
     }
 

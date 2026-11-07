@@ -22,44 +22,41 @@ HDOS::HDOS(H17Disk* diskImage): diskImage_m(diskImage)
     H17DiskFormatBlock *diskFormat = (H17DiskFormatBlock *)
                 diskImage_m->getH17Block(H17Disk::DiskFormatBlock_c);
 
+    fatalError_m = false;
+    indexFile_m = nullptr;
+    numFiles_m = 0;
+    usedSectors_m = 0;
+
+    if (!diskFormat)
+    {
+        printf("No disk format block\n");
+        fatalError_m = true;
+        return;
+    }
+
     sides_m = diskFormat->getSides();
     tracks_m = diskFormat->getTracks();
-    fatalError_m = false;
-    // indexFile_m = fopen("0_index.info","w");
 
+    // loadDiskInfo() validates spg and volSize, so the division below is safe
     if (!loadDiskInfo())
     {
-        fprintf(indexFile_m, "Unable to load disk info\n");
+        printf("Unable to load disk info\n");
         fatalError_m = true;
-    }
-
-    // early INIT versions (1.5,1.6) did not set volSize, so default to 400
-    // TODO make sure INIT version is expected.
-    if (diskInfo_m.volSize == 0)
-    {
-        diskInfo_m.volSize = 400;
-    }
- 
-    if ((diskInfo_m.volSize != 400) && (diskInfo_m.volSize != 800) && (diskInfo_m.volSize != 1600))
-    {
-        fatalError_m = true;
+        return;
     }
 
     numClusters_m = diskInfo_m.volSize / diskInfo_m.spg;
     if (!loadRGT())
     {
-        fprintf(indexFile_m, "Unable to load RGT\n");
+        printf("Unable to load RGT\n");
         fatalError_m = true;
     }
 
     if (!loadGRT())
     {
-        fprintf(indexFile_m, "Unable to load GRT\n");
+        printf("Unable to load GRT\n");
         fatalError_m = true;
     }
-
-    numFiles_m = 0;
-    usedSectors_m = 0;
 
     if (!fatalError_m)
     {
@@ -69,14 +66,29 @@ HDOS::HDOS(H17Disk* diskImage): diskImage_m(diskImage)
 
 HDOS::~HDOS()
 {
-   fclose(indexFile_m);
+   if (indexFile_m)
+   {
+       fclose(indexFile_m);
+   }
 }
 
 bool
 HDOS::loadDiskInfo(H17DataBlock *diskData,
                    DiskInfo     &diskInfo)
 {
+    if (!diskData)
+    {
+        printf("No data block, aborting\n");
+        return false;
+    }
+
     Sector *sector = diskData->getSector(9);
+
+    if (!sector)
+    {
+        printf("Missing label sector, aborting\n");
+        return false;
+    }
 
     uint8_t error = sector->getErrorCode();
     bool earlyVer = false;
@@ -94,7 +106,7 @@ HDOS::loadDiskInfo(H17DataBlock *diskData,
     diskInfo.volSer     = data[0];
 
     // Init date
-    diskInfo.iDate      = data[2] << 8 | data[1];
+    diskInfo.initDate   = data[2] << 8 | data[1];
 
     // Directory Sector
     diskInfo.dirSector  = data[4] << 8 | data[3];
@@ -304,7 +316,7 @@ HDOS::dumpInfo()
     printf("    Volume Number: %u\n", diskInfo_m.volSer);
 
     printf("    Init Date:     ");
-    printDate(diskInfo_m.iDate);
+    printDate(diskInfo_m.initDate);
     printf("\n");
 
     printf("    Start of DIR:  %d\n", diskInfo_m.dirSector);
@@ -372,45 +384,7 @@ HDOS::loadDiskInfo()
 {
     diskData_m = (H17DataBlock *) diskImage_m->getH17Block(H17Disk::DataBlock_c);
 
-    Sector *sector = diskData_m->getSector(9);
-
-    uint8_t error = sector->getErrorCode();
-
-    if (error != 0)
-    {
-        printf("Error on label sector, aborting: %d\n", error);
-
-        return false;
-    }
-
-    uint8_t *data = sector->getSectorData();
-
-    diskInfo_m.volSer = data[0];
-    diskInfo_m.iDate  = data[2] << 8 | data[1];
-    diskInfo_m.dirSector  = data[4] << 8 | data[3];
-    diskInfo_m.grtSector  = data[6] << 8 | data[5];
-    diskInfo_m.spg = data[7];
-    diskInfo_m.volType = data[8];
-    diskInfo_m.initVer = data[9];
-    diskInfo_m.rgtSector = data[11] << 8 | data[10];
-    diskInfo_m.volSize   = data[13] << 8 | data[12];
-    diskInfo_m.sectSize  = data[15] << 8 | data[14];
-    diskInfo_m.dkFlags   = data[16];
-
-    for (int i = 0; i < 60; i++)
-    {
-        diskInfo_m.label[i] = data[17+i];
-    }
-
-    diskInfo_m.reserved = data[78] << 8 | data[77];
-    diskInfo_m.spt   = data[79];
-
-    for (int i = 0; i < 176; i++)
-    {
-        diskInfo_m.unused[i] = data[i + 80];
-    }
-
-    return true;
+    return loadDiskInfo(diskData_m, diskInfo_m);
 }
 
 void
@@ -601,7 +575,12 @@ HDOS::printDirectoryEntry(uint8_t *entry)
     }
 
     fprintf(indexFile_m, ".");
-    fileName[fileNamePos++] = '.';
+
+    // only add the dot when there is an extension
+    if (entry[pos])
+    {
+        fileName[fileNamePos++] = '.';
+    }
 
     // File extension
     for (int j = 0; j < 3; j++)
@@ -701,7 +680,10 @@ HDOS::printDirectoryEntry(uint8_t *entry)
         pos++;
     }
     printf(".");
-    fileName[fileNamePos++] = '.';
+    if (entry[pos])
+    {
+        fileName[fileNamePos++] = '.';
+    }
     for (int j = 0; j < 3; j++)
     {
         if (entry[pos])
@@ -915,6 +897,13 @@ bool
 HDOS::loadRGT()
 {
    Sector  *sector = getSector(diskInfo_m.rgtSector);
+
+   if (!sector)
+   {
+       printf("Missing RGT sector\n");
+       return false;
+   }
+
    uint8_t  error  = sector->getErrorCode();
 
    if (error != 0)
@@ -946,6 +935,13 @@ bool
 HDOS::loadGRT()
 {
    Sector *sector = getSector(diskInfo_m.grtSector);
+
+   if (!sector)
+   {
+       printf("Missing GRT sector\n");
+       return false;
+   }
+
    uint8_t error  = sector->getErrorCode();
 
    if (error != 0)

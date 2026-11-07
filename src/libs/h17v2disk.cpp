@@ -140,6 +140,7 @@ H17v2Disk::openForWrite(const char *name)
 
     if (fileExists(name))
     {
+        printf("File already exists, not overwriting: %s\n", name);
         return false;
     }
     // make sure a file is not already open
@@ -150,7 +151,13 @@ H17v2Disk::openForWrite(const char *name)
 
     file_m.open(name, ios::out | ios::binary);
 
-    return (file_m.is_open());
+    if (!file_m.is_open())
+    {
+        printf("Unable to open file to write: %s\n", name);
+        return false;
+    }
+
+    return true;
 }
 
 
@@ -1393,13 +1400,23 @@ H17v2Disk::validateRawTrackBlock(unsigned char  buf[],
     printf("    Side:   %d\n", buf[0]);
     printf("    Track:  %d\n", buf[1]);
     printf("    Length: %d\n", blockLength);
+
+    if (blockLength + 6 > size)
+    {
+        printf("Track length exceeds sub-block size: %d\n", size);
+        return false;
+    }
+
     length = blockLength + 6;
 
     while ( pos < length )
     {
         if (buf[pos++] == RawSectorDataId)
         {
-            validateRawSectorBlock(&buf[pos], size - pos, len);
+            if (!validateRawSectorBlock(&buf[pos], size - pos, len))
+            {
+                return false;
+            }
         }
         else
         {
@@ -1453,6 +1470,12 @@ H17v2Disk::validateRawSectorBlock(unsigned char  buf[],
     printf("     Sector:   %d\n", buf[0]);
     printf("     Length: %d\n", blockLength);
 
+    if (blockLength + 3 > size)
+    {
+        printf("Sector length exceeds sub-block size: %d\n", size);
+        return false;
+    }
+
 #if DUMP_DATA
     printf("   Data: ");
     for (unsigned int i = 3; i < blockLength + 3; i++)
@@ -1466,24 +1489,20 @@ H17v2Disk::validateRawSectorBlock(unsigned char  buf[],
 #endif
 
 #if 1
-    //unsigned char decode[length]; // should be length/2 but don't care about memory right now.
-    //unsigned char *buff = new unsigned char[blockLength];
-    unsigned char buff[blockLength];
-    Decode::decodeFM(buff, &buf[3], blockLength >> 1);
+    // should be blockLength/2 but don't care about memory right now.
+    std::vector<unsigned char> buff(blockLength);
+    Decode::decodeFM(buff.data(), &buf[3], blockLength >> 1);
 
     printf("  Data: \n");
-    dumpDataBlock(buff, blockLength >> 1);
+    dumpDataBlock(buff.data(), blockLength >> 1);
 
 #if 1
-    //unsigned char *finalBuff = new unsigned char[(length >> 1) + 5];
-    unsigned char finalBuff[blockLength >> 1];
+    std::vector<unsigned char> finalBuff(blockLength >> 1);
 
-    processSector(buff, finalBuff, blockLength >> 1,  0, 0, 0);
+    processSector(buff.data(), finalBuff.data(), blockLength >> 1,  0, 0, 0);
     printf("  Aligned Data: \n");
-    dumpDataBlock(finalBuff, blockLength >> 1);
-    //delete[] finalBuff;
+    dumpDataBlock(finalBuff.data(), blockLength >> 1);
 #endif
-    //delete[] buff;
 #endif
     length = blockLength + 3;
 

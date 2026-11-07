@@ -14,18 +14,14 @@ CXX        = g++
 
 OUTPUT_DIR = ../../output/libs/
 DEPFLAGS   = -MMD -MP
-#DEPFLAGS   = -MMD
-_TARGET    = fc5025lib.a
-TARGET     = $(OUTPUT_DIR)$(_TARGET)
+_FC5025LIB = fc5025lib.a
+FC5025LIB  = $(OUTPUT_DIR)$(_FC5025LIB)
 _H17LIB    = h17disk.a
 H17LIB     = $(OUTPUT_DIR)$(_H17LIB)
-# make timestamp.. make sure everything get rebuilt with a makefile change.
-#_MAKE_TS   = make.ts 
-#MAKE_TS    = $(OUTPUT_DIR)$(_MAKE_TS)
-SRCS       = decode.cpp disk.cpp drive.cpp heath_hs.cpp fc5025.cpp 
-_OBJS      = $(SRCS:.cpp=.o)
-OBJS       = $(addprefix $(OUTPUT_DIR),$(_OBJS))
-DEPS       = $(OBJS:.o=.d)
+FC5025SRCS = decode.cpp disk.cpp drive.cpp heath_hs.cpp fc5025.cpp 
+_FC5025OBJS = $(FC5025SRCS:.cpp=.o)
+FC5025OBJS = $(addprefix $(OUTPUT_DIR),$(_FC5025OBJS))
+FC5025DEPS = $(FC5025OBJS:.o=.d)
 H17SRCS    = h17disk.cpp h17v2disk.cpp h17block.cpp h17v2block.cpp raw_track.cpp raw_sector.cpp sector.cpp track.cpp disk_util.cpp dump.cpp hdos.cpp cpm.cpp
 _H17OBJS   = $(H17SRCS:.cpp=.o)
 H17OBJS    = $(addprefix $(OUTPUT_DIR),$(_H17OBJS))
@@ -33,11 +29,11 @@ H17DEPS    = $(H17OBJS:.o=.d)
 
 dummy_build_folder := $(shell mkdir -p $(OUTPUT_DIR))
 
-.PHONY: clean all clean_light docs
+.PHONY: clean all docs
 
-all: $(MAKE_TS) $(TARGET) $(H17LIB)
+all: $(FC5025LIB) $(H17LIB)
 
-$(TARGET): $(OBJS) 
+$(FC5025LIB): $(FC5025OBJS) 
 	$(AR) $(ARFLAGS) $@ $^
 
 $(H17LIB): $(H17OBJS) 
@@ -46,25 +42,17 @@ $(H17LIB): $(H17OBJS)
 $(OUTPUT_DIR)%.o: %.cpp $(OUTPUT_DIR)%.d
 	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -c $< -o $@
 
-docs: $(SRCS) $(H17SRCS) 
+docs: $(FC5025SRCS) $(H17SRCS) 
 	doxygen doxy.conf
 
-#$(MAKE_TS): Makefile
-#	rm -f $(OBJS) $(DEPS) $(TARGET) $(H17OBJS) $(H17DEPS) $(H17LIB)
-#	touch $@
-#	$(MAKE)
-
 clean: 
-	rm -f $(OBJS) $(DEPS) $(TARGET) $(H17OBJS) $(MAKE_TS) $(H17DEPS) $(H17LIB)
-
-clean_light:
-	rm -f $(OBJS) $(DEPS) $(TARGET) $(H17OBJS) $(H17DEPS) $(H17LIB)
+	rm -f $(FC5025OBJS) $(FC5025DEPS) $(FC5025LIB) $(H17OBJS) $(H17DEPS) $(H17LIB)
 
 $(OUTPUT_DIR)%.d: ;
 
-$(DEPS):
+$(FC5025DEPS):
 
 $(H17DEPS):
 
-include $(wildcard $(DEPS))
+include $(wildcard $(FC5025DEPS))
 include $(wildcard $(H17DEPS))
