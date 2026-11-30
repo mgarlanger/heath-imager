@@ -33,17 +33,43 @@ Track::Track(uint8_t  *buf,
              uint32_t  size,
              uint32_t &length)
 {
-     if (H17Block::TrackDataId == buf[0])
+     // length stays 0 on any error, so the caller stops parsing
+     length = 0;
+     side_m = 0;
+     track_m = 0;
+     size_m = 0;
+
+     if (size < 5)
+     {
+         printf("Insufficient space for track sub-block: %u\n", size);
+         return;
+     }
+
+     if (H17Disk::TrackDataId == buf[0])
      {
          side_m =  buf[1];
          track_m = buf[2];
          size_m = (buf[3] << 8) | buf[4];
+
+         if ((uint32_t) size_m + 5 > size)
+         {
+             printf("Track length exceeds data block: %u > %u\n", size_m + 5, size);
+             return;
+         }
+
          uint16_t pos = 0;
-         uint16_t cur_length;
+         uint16_t cur_length = 0;
 
          while(pos < size_m)
          {
-             sectors_m.push_back(new Sector(&buf[pos + 5], size_m - pos, cur_length));
+             Sector *sector = new Sector(&buf[pos + 5], size_m - pos, cur_length);
+
+             if (cur_length == 0)
+             {
+                 delete sector;
+                 return;
+             }
+             sectors_m.push_back(sector);
              pos += cur_length;
          }
          length = size_m + 5;
@@ -204,6 +230,10 @@ Track::writeToFile(std::ofstream &file)
 bool
 Track::writeH8D(std::ofstream &file)
 {
+    // H8D is a flat image, so a missing sector is written as zeros to keep
+    // every following sector at its expected offset.
+    static const char emptySector[256] = { 0 };
+
     for (uint8_t i = 0; i < 10; i++)
     {
         Sector *sector = getSector(i);
@@ -214,7 +244,8 @@ Track::writeH8D(std::ofstream &file)
         }
         else
         {
-            return false;
+            printf("Side %d Track %d Sector %d missing, writing zeros\n", side_m, track_m, i);
+            file.write(emptySector, sizeof(emptySector));
         }
     }
 

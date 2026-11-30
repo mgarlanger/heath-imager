@@ -54,13 +54,33 @@ Sector::Sector(uint8_t  *buf,
                uint16_t size,
                uint16_t &length)
 {
+     // length stays 0 on any error, so the caller stops parsing
+     length = 0;
+     bufSize_m = 0;
+     buf_m = nullptr;
+     sector_m = 0;
+     error_m = 0;
+
+     if (size < 5)
+     {
+         printf("Insufficient space for sector sub-block: %u\n", size);
+         return;
+     }
+
      if (buf[0] == H17Disk::SectorDataId)
      {
          sector_m =  buf[1];
          error_m = buf[2];
-         bufSize_m = (buf[3] << 8) | buf[4];
+         uint16_t bufSize = (buf[3] << 8) | buf[4];
 
-         buf_m = (uint8_t*) new char[bufSize_m]; 
+         if (((uint32_t) bufSize + 5 > size) || (bufSize > 0xffff - 5))
+         {
+             printf("Sector length exceeds track: %u > %u\n", bufSize + 5, size);
+             return;
+         }
+
+         bufSize_m = bufSize;
+         buf_m = (uint8_t*) new char[bufSize_m];
          memcpy(buf_m, &buf[5], bufSize_m);
 
          length = bufSize_m + 5;
@@ -175,12 +195,18 @@ bool
 Sector::writeToH8D(std::ofstream &file)
 {
 
-    uint16_t pos = getSectorDataOffset();
-
-    // write out the sector
+    // write out the sector, or zeros if there is no data, so the image keeps its layout
     if (buf_m)
     {
+        uint16_t pos = getSectorDataOffset();
+
         file.write((const char*) &buf_m[pos], 256);
+    }
+    else
+    {
+        static const char emptySector[256] = { 0 };
+
+        file.write(emptySector, sizeof(emptySector));
     }
 
     return true;

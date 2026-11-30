@@ -7,6 +7,8 @@
 #define __RAW_TRACK_H__
 
 #include <vector>
+#include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <fstream>
 
@@ -27,6 +29,11 @@ public:
 
     bool addRawSector(RawSector    *sector);
     bool writeToFile(std::ofstream &file);
+
+    uint8_t    getSideNumber() const  { return side_m; }
+    uint8_t    getTrackNumber() const { return track_m; }
+    size_t     getSectorCount() const { return sectors_m.size(); }
+    RawSector *getSector(size_t index) const;
 
     static const unsigned char headerSize_c = 7;
 

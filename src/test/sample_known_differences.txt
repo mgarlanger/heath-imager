@@ -1,0 +1,125 @@
+# Known differences between the current code and the outputs stored with the
+# sample images (captured and extracted in January 2022).
+#
+# Format:  <test name> <image file name> <max mismatches>  # reason
+#
+# A sample test fails when an image has more mismatches than listed here, or
+# any mismatch when it isn't listed. Shrink or remove entries when a change
+# makes an image match; never raise a count without understanding why.
+#
+# Generated against the DaveFloppies collection (599 images).
+
+# ---- samples_extract_matches_stored ----
+
+# 2022 extraction left empty or partial files; current code extracts them
+samples_extract_matches_stored EDIT19_v3.0.h17disk                                   18
+samples_extract_matches_stored HDOS_Colorgraphics_MACRO80_SUBROUTINES_copy_1.h17disk 11
+samples_extract_matches_stored HDOS_MNET_STUFF_1-Aug-82_400K.h17disk                 70
+samples_extract_matches_stored HDOS_Music_400k.h17disk                               61
+samples_extract_matches_stored HDOS_Sound_Generator_Development_400k.h17disk         1
+samples_extract_matches_stored HDOS__SPF_SOURCE_400K.h17disk                         30
+
+# 2022 extraction mis-assembled multi-extent CP/M files (verified on CPM_2_2 HELP.ASM; current output is the coherent source)
+samples_extract_matches_stored CPM_2_2.h17disk                                          1
+samples_extract_matches_stored CPM_AMETHYST_MINCE_v_2_5.h17disk                         1
+samples_extract_matches_stored CPM_BIOS80_VARIOUS.h17disk                               3
+samples_extract_matches_stored CPM_BUFFEXEC_MNETEXEC_ZCPR_DIF_SSED_SQ_UNSQ_400K.h17disk 2
+samples_extract_matches_stored CPM_CUG_Vol_4_5_7_9_GOODIES_400K.h17disk                 1
+samples_extract_matches_stored CPM_CUG_Vol_56-57_Adventure_Fortran.h17disk              2
+samples_extract_matches_stored CPM_HRUN_DISTRIBUTION_400K.h17disk                       3
+samples_extract_matches_stored CPM_LIB_MGR_SOURCE_MGR.h17disk                           1
+samples_extract_matches_stored CPM_MCALL_copy_2.h17disk                                 1
+samples_extract_matches_stored CPM_MNET_STUFF_PACMAN_ODYSSEY.h17disk                    1
+samples_extract_matches_stored CPM_SIGM_Vol_11_Adventure_Fortran.h17disk                1
+samples_extract_matches_stored CPM_STUFF_400K.h17disk                                   1
+samples_extract_matches_stored CPM_TINY_C_Cherrie_BB_400K.h17disk                       1
+samples_extract_matches_stored CPM_UNIX_CP_ED_SOURCE_400K.h17disk                       1
+samples_extract_matches_stored CPM_WATZMAN_ROM_400k.h17disk                             2
+samples_extract_matches_stored unknown_no_label_13.h17disk                              1
+
+# capture cancelled; current code still writes the disk label
+samples_extract_matches_stored SoftwareToolworks_PIE.h17disk 1
+
+# file names differ from the 2022 extraction (HDOS names had trailing junk bytes; CP/M names without an extension now end in ".")
+samples_extract_matches_stored 218-D5_SpacePirates.h17disk                           4
+samples_extract_matches_stored 885-1093_DND.h17disk                                  4
+samples_extract_matches_stored CPM_BDSC_USERS_GROUP_C_UTILITIES.h17disk              2
+samples_extract_matches_stored CPM_BDSC_USERS_GROUP__copy_1.h17disk                  2
+samples_extract_matches_stored CPM_CHUG_ARTICLE_INDEX.h17disk                       42  # CP/M disk that also passes HDOS checks; the 2022 extractor crashed in the HDOS directory walk, so the stored label/index are empty and cpm/ is missing. It now runs to the end.
+samples_extract_matches_stored CPM_CUG_Vol_47_MODEM-7_BASIC-E_400K.h17disk           2
+samples_extract_matches_stored CPM_Colorgraphics_23Jun83_400K.h17disk               31  # CP/M disk that also passes HDOS checks; the 2022 extractor crashed in the HDOS directory walk, so the stored label/index are empty and cpm/ is missing. It now runs to the end.
+samples_extract_matches_stored CPM_DATASTAR_FORMGEN.h17disk                          4
+samples_extract_matches_stored CPM_DBASE_II_v_2_0.h17disk                            2
+samples_extract_matches_stored CPM_HRUN_BOOTABLE_400K.h17disk                        2
+samples_extract_matches_stored CPM_JRT_PASCAL_V3.0_400k.h17disk                      2
+samples_extract_matches_stored CPM_MagicWand.h17disk                                 22
+samples_extract_matches_stored CPM_Small-C.h17disk                                   2
+samples_extract_matches_stored CPM_UNICA_Microshell_v_1_21_400K.h17disk              2
+samples_extract_matches_stored Ed-A-Sketch.h17disk                                   2
+samples_extract_matches_stored F80_Overlay.h17disk                                   4
+samples_extract_matches_stored HDOS_2.0_Operating_System.h17disk                     2
+samples_extract_matches_stored HDOS_2_0_New_Product_DVDs.h17disk                     2
+samples_extract_matches_stored HDOS_CHUG_79-80_MAILPRO_400K.h17disk                  4
+samples_extract_matches_stored HDOS_DUNGEONS_AND_DRAGONS.h17disk                     4
+samples_extract_matches_stored HDOS_Database_Handling.h17disk                        2
+samples_extract_matches_stored HDOS_F80_AM9511_Library_MICROTRAN.h17disk             4
+samples_extract_matches_stored HDOS_F80_AM9511_Library_MICROTRAN_V2.h17disk          4
+samples_extract_matches_stored HDOS_F80_AM9511_Library_MICROTRAN_V2_copy_2.h17disk   4
+samples_extract_matches_stored HDOS_GRAPHIC_GAMES_1.h17disk                          2
+samples_extract_matches_stored HDOS_HANGMAN_LOCATOR_VOL_015.h17disk                  2
+samples_extract_matches_stored HDOS_JH_STOCK_CHARTING_LATEST.h17disk                 2
+samples_extract_matches_stored HDOS_MUSIC_WORK_VOL_011.h17disk                       2
+samples_extract_matches_stored HDOS_TEXT_SPOOL-N-GO_EDITX_PAGED_Z80_ASM_400K.h17disk 6
+samples_extract_matches_stored HDOS_VOL_057_UTIL.h17disk                             2
+samples_extract_matches_stored HDOS_VOL_060_TEST_GRAPHICS.h17disk                    2
+samples_extract_matches_stored HDOS_VOL_068_DBMS.h17disk                             2
+samples_extract_matches_stored HDOS_VOL_108_HDOS_COPY_2.h17disk                      4
+samples_extract_matches_stored Heath_HDOS_890_1_4.h17disk                            2
+samples_extract_matches_stored Heath_HDOS_890_1_5.h17disk                            2
+
+# truncated capture (14KB); loadFile correctly refuses it
+samples_extract_matches_stored CPM_BIOS80_SOURCE.h17disk 1
+
+# ---- samples_h17raw_matches_stored ----
+
+# truncated capture (14KB); loadFile correctly refuses it
+samples_h17raw_matches_stored CPM_BIOS80_SOURCE.h17disk 1
+
+# ---- samples_h8d_matches_stored ----
+
+# capture cancelled after one track; stored H8D is empty, current code writes the track it has
+samples_h8d_matches_stored SoftwareToolworks_PIE.h17disk 11
+
+# stored H8D predates the missing-sector fix (49cbed1): it omitted missing/unread sectors, shifting later ones
+samples_h8d_matches_stored CPM_PASCAL_MTplus_V5_5_copy_2.h17disk         1233
+samples_h8d_matches_stored HDOS_Sound_Generator_Development_400k.h17disk 62
+samples_h8d_matches_stored HDOS__SPF_SOURCE_400K.h17disk                 321
+
+# truncated capture (14KB); loadFile correctly refuses it
+samples_h8d_matches_stored CPM_BIOS80_SOURCE.h17disk 1
+
+# ---- samples_replay_matches_capture ----
+
+# current decoder recovers sectors the 2022 imager rejected (wider sync search window)
+samples_replay_matches_capture CPM_PASCAL_MTplus_V5_5_copy_2.h17disk 1
+samples_replay_matches_capture HDOS__SPF_SOURCE_400K.h17disk         1
+samples_replay_matches_capture Piano_MP_no_label.h17disk             4
+
+# header track numbers do not match the logical track (disk imaged with the wrong TPI setting); the 2022 imager did not check, current code reports Err_WrongTrack
+samples_replay_matches_capture unknown_no_label_12.h17disk 390
+
+# raw block is misfiled: both sides of track N were stored in raw track N, so raw reads replay against the wrong side
+samples_replay_matches_capture unknown_no_label_13.h17disk 800
+
+# side 1 track 1 is noise with no zero gap; 2022 code took a sync-like pattern
+# for the header sync (Err_WrongTrack), the sync now needs a preceding zero
+# byte so the error is Err_MissingHeaderSync
+samples_replay_matches_capture HDOS_Sound_Generator_Development_400k.h17disk 20
+
+# truncated capture (14KB); loadFile correctly refuses it
+samples_replay_matches_capture CPM_BIOS80_SOURCE.h17disk 1
+
+# ---- samples_resave_is_identical ----
+
+# truncated capture (14KB); loadFile correctly refuses it
+samples_resave_is_identical CPM_BIOS80_SOURCE.h17disk 1

@@ -32,6 +32,9 @@ public:
     uint16_t getBlockSize();
     void     dumpSector();
 
+    uint8_t        getSectorNum() const { return sector_m; }
+    const uint8_t *getBuf() const       { return buf_m; }
+
     static const uint8_t headerSize_c = 4;
 
 private:

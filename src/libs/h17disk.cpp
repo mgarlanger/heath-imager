@@ -15,24 +15,24 @@
 
 using namespace std;
 
-const uint8_t H17Disk::DiskFormatBlock_c = 0x00;
-const uint8_t H17Disk::FlagsBlock_c      = 0x01;
-const uint8_t H17Disk::LabelBlock_c      = 0x02;
-const uint8_t H17Disk::CommentBlock_c    = 0x03;
-const uint8_t H17Disk::DateBlock_c       = 0x04;
-const uint8_t H17Disk::ImagerBlock_c     = 0x05;
-const uint8_t H17Disk::ProgramBlock_c    = 0x06;
+const uint8_t H17Disk::DiskFormatBlock_c;
+const uint8_t H17Disk::FlagsBlock_c;
+const uint8_t H17Disk::LabelBlock_c;
+const uint8_t H17Disk::CommentBlock_c;
+const uint8_t H17Disk::DateBlock_c;
+const uint8_t H17Disk::ImagerBlock_c;
+const uint8_t H17Disk::ProgramBlock_c;
 
-const uint8_t H17Disk::DataBlock_c       = 0x10;
-const uint8_t H17Disk::RawDataBlock_c    = 0x30;
+const uint8_t H17Disk::DataBlock_c;
+const uint8_t H17Disk::RawDataBlock_c;
 
 // SubBlock IDs
 //
-const uint8_t H17Disk::TrackDataId       = 0x11;
-const uint8_t H17Disk::SectorDataId      = 0x12;
+const uint8_t H17Disk::TrackDataId;
+const uint8_t H17Disk::SectorDataId;
 
-const uint8_t H17Disk::RawTrackDataId    = 0x31;
-const uint8_t H17Disk::RawSectorDataId   = 0x32;
+const uint8_t H17Disk::RawTrackDataId;
+const uint8_t H17Disk::RawSectorDataId;
 
 // flags
 const uint8_t H17Disk::DistUnknown            = 0x00;
@@ -73,17 +73,15 @@ H17Disk::H17Disk(): sides_m(defaultSides_c),
                     summarize_m(false),
                     sectorErrs_m(0)
 {
-    int i;
-    for( i = 0; i < 10; i++)
+    for(int i = 0; i < 10; i++)
     {
         curTrackSectors_m[i] = nullptr;
     }
 
-    for( i = 0; i < 256; i++)
+    for(int i = 0; i < 256; i++)
     {
         blocks_m[i] = nullptr;
     }
-
 
     //rawTracks_m.reserve(160);
 }
@@ -94,12 +92,12 @@ H17Disk::H17Disk(): sides_m(defaultSides_c),
 H17Disk::~H17Disk()
 {
     // printf("%s\n", __PRETTY_FUNCTION__);
-    for(int  i = 0; i < 256; i++)
+    for(int i = 0; i < 256; i++)
     {
         if (blocks_m[i])
         {
             delete blocks_m[i];
-            blocks_m[i] = 0;
+            blocks_m[i] = nullptr;
         }
     }
 
@@ -119,6 +117,7 @@ H17Disk::fileExists(const char *name)
     if (FILE *file = fopen(name, "r"))
     {
         fclose(file);
+
         return true;
     }
     else
@@ -140,6 +139,7 @@ H17Disk::openForWrite(const char *name)
 
     if (fileExists(name))
     {
+        printf("File already exists, not overwriting: %s\n", name);
         return false;
     }
     // make sure a file is not already open
@@ -150,7 +150,13 @@ H17Disk::openForWrite(const char *name)
 
     file_m.open(name, ios::out | ios::binary);
 
-    return (file_m.is_open());
+    if (!file_m.is_open())
+    {
+        printf("Unable to open file to write: %s\n", name);
+        return false;
+    }
+
+    return true;
 }
 
 
@@ -208,7 +214,6 @@ H17Disk::loadFile(const char *name)
     unsigned char *inputBuffer;
     bool           status = false;
 
-
     if (!openForRead(name))
     {
         return status;
@@ -236,6 +241,7 @@ H17Disk::loadFile(const char *name)
 
 //! reprocess file
 //!
+//! \todo
 //!  For all sectors with an error
 //!    1) pick processed raw block with highest error number (lowest type of error).
 //!    2) process header and data portions separately
@@ -261,7 +267,6 @@ H17Disk::saveFile(const char *name)
     printf("Attempting to write file: %s\n", name);
     if (!openForWrite(name))
     {
-        printf("Unable to open file to write: %s\n", name);
         return false;
     }
 
@@ -295,7 +300,6 @@ H17Disk::saveAsH8D(const char *name)
     if (!openForWrite(name))
     {
         return false;
-
     }
 
     if (blocks_m[DataBlock_c])
@@ -323,12 +327,15 @@ H17Disk::saveAsRaw(const char *name)
     if (!openForWrite(name))
     {
         return false;
-
     }
 
     if (blocks_m[DataBlock_c])
     {
         status = ((H17DataBlock *) blocks_m[DataBlock_c])->writeAsRaw(file_m);
+    }
+    else
+    {
+        return false;
     }
 
     file_m.close();
@@ -336,6 +343,29 @@ H17Disk::saveAsRaw(const char *name)
     return status;
 }
 
+bool
+H17Disk::saveAsH17v2(const char *name)
+{
+    bool status = true;
+
+    if (!openForWrite(name))
+    {
+        return false;
+    }
+
+    if (blocks_m[DataBlock_c])
+    {
+        status = ((H17DataBlock *) blocks_m[DataBlock_c])->writeAsRaw(file_m);
+    }
+    else
+    {
+        status = false;
+    }
+
+    file_m.close();
+
+    return status;
+}
 
 //! analyze the disk image
 //!
@@ -799,16 +829,18 @@ H17Disk::loadBlock(unsigned char buf[],
     {
         uint8_t blockId = block->getBlockId();
 
+        length = block->getBlockSize();
+
         if (blocks_m[blockId])
         {
             // a label block already specified.
             //
             printf("Duplicate block: %d\n", blockId);
+            delete block;
         }
         else
         {
             blocks_m[blockId] = block;
-            length = block->getBlockSize();
         }
     }
     else
@@ -1077,7 +1109,7 @@ H17Disk::validateDataBlock(unsigned char buf[],
 {
     printf("Data Block:\n");
     unsigned int pos = 0;
-    unsigned int length;
+    unsigned int length = 0;
 
     unsigned char tracks = 0;
 
@@ -1085,7 +1117,10 @@ H17Disk::validateDataBlock(unsigned char buf[],
     {
         if (buf[pos++] == TrackDataId)
         {
-            validateTrackBlock(&buf[pos], size - pos, length);
+            if (!validateTrackBlock(&buf[pos], size - pos, length))
+            {
+                return false;
+            }
             tracks++;
         }
         else
@@ -1115,6 +1150,7 @@ H17Disk::validateTrackBlock(unsigned char buf[],
                             unsigned int &length)
 {
     printf("  Track Sub-Block:\n");
+    length = 0;
     if (size <  4)
     {
         printf("Insufficient space for track sub-block\n");
@@ -1125,7 +1161,7 @@ H17Disk::validateTrackBlock(unsigned char buf[],
     curTrack_m = buf[1];
     unsigned int blockLength = (buf[2] << 8) | (buf[3]);
     unsigned int pos = 4;
-    unsigned int len;
+    unsigned int len = 0;
     printf("     Length: %d\n", blockLength);
     if (size < (blockLength + 4))
     {
@@ -1137,7 +1173,10 @@ H17Disk::validateTrackBlock(unsigned char buf[],
     {
         if (buf[pos++] == SectorDataId)
         {
-            validateSectorBlock(&buf[pos], size - pos, len);
+            if (!validateSectorBlock(&buf[pos], length - pos, len))
+            {
+                return false;
+            }
         }
         else
         {
@@ -1165,6 +1204,7 @@ H17Disk::validateSectorBlock(unsigned char buf[],
                              unsigned int &length)
 {
     printf("    Sector Sub-Block:\n");
+    length = 0;
     if (size <  4)
     {
         printf("Insufficient space for sector sub-block\n");
@@ -1182,6 +1222,12 @@ H17Disk::validateSectorBlock(unsigned char buf[],
 
     unsigned int blockLength = (buf[2] << 8) | (buf[3]);
     printf("        Length: %d\n", blockLength);
+
+    if (blockLength + 4 > size)
+    {
+        printf("Sector length exceeds sub-block size: %d\n", size);
+        return false;
+    }
 
     if (buf[1] != 0)
     {
@@ -1342,14 +1388,17 @@ H17Disk::validateRawDataBlock(unsigned char buf[], unsigned int size)
 {
     printf("Raw Data Block:\n");
     unsigned int pos = 0;
-    unsigned int length;
+    unsigned int length = 0;
     unsigned char tracks = 0;
 
     while ( pos < size )
     {
         if (buf[pos++] == RawTrackDataId)
         {
-            validateRawTrackBlock(&buf[pos], size - pos, length);
+            if (!validateRawTrackBlock(&buf[pos], size - pos, length))
+            {
+                return false;
+            }
             tracks++;
         }
         else
@@ -1380,6 +1429,7 @@ H17Disk::validateRawTrackBlock(unsigned char  buf[],
                                unsigned int  &length)
 {
     printf("  Raw Track Sub-Block:\n");
+    length = 0;
     if (size <  6)
     {
         printf("Insufficient space for raw track sub-block\n");
@@ -1387,18 +1437,28 @@ H17Disk::validateRawTrackBlock(unsigned char  buf[],
     }
     unsigned int blockLength = (buf[2] << 24) | (buf[3] << 16) | (buf[4] << 8) | buf[5];
     unsigned int pos = 6;
-    unsigned int len;
+    unsigned int len = 0;
 
     printf("    Side:   %d\n", buf[0]);
     printf("    Track:  %d\n", buf[1]);
     printf("    Length: %d\n", blockLength);
+
+    if (blockLength + 6 > size)
+    {
+        printf("Track length exceeds sub-block size: %d\n", size);
+        return false;
+    }
+
     length = blockLength + 6;
 
     while ( pos < length )
     {
         if (buf[pos++] == RawSectorDataId)
         {
-            validateRawSectorBlock(&buf[pos], size - pos, len);
+            if (!validateRawSectorBlock(&buf[pos], length - pos, len))
+            {
+                return false;
+            }
         }
         else
         {
@@ -1442,6 +1502,7 @@ H17Disk::validateRawSectorBlock(unsigned char  buf[],
                                 unsigned int  &length)
 {
     printf("   Raw Sector Sub-Block:\n");
+    length = 0;
     if (size <  3)
     {
         printf("Insufficient space for sector sub-block\n");
@@ -1451,6 +1512,12 @@ H17Disk::validateRawSectorBlock(unsigned char  buf[],
 
     printf("     Sector:   %d\n", buf[0]);
     printf("     Length: %d\n", blockLength);
+
+    if (blockLength + 3 > size)
+    {
+        printf("Sector length exceeds sub-block size: %d\n", size);
+        return false;
+    }
 
 #if DUMP_DATA
     printf("   Data: ");
@@ -1465,24 +1532,20 @@ H17Disk::validateRawSectorBlock(unsigned char  buf[],
 #endif
 
 #if 1
-    //unsigned char decode[length]; // should be length/2 but don't care about memory right now.
-    //unsigned char *buff = new unsigned char[blockLength];
-    unsigned char buff[blockLength];
-    Decode::decodeFM(buff, &buf[3], blockLength >> 1);
+    // should be blockLength/2 but don't care about memory right now.
+    std::vector<unsigned char> buff(blockLength);
+    Decode::decodeFM(buff.data(), &buf[3], blockLength >> 1);
 
     printf("  Data: \n");
-    dumpDataBlock(buff, blockLength >> 1);
+    dumpDataBlock(buff.data(), blockLength >> 1);
 
 #if 1
-    //unsigned char *finalBuff = new unsigned char[(length >> 1) + 5];
-    unsigned char finalBuff[blockLength >> 1];
+    std::vector<unsigned char> finalBuff(blockLength >> 1);
 
-    processSector(buff, finalBuff, blockLength >> 1,  0, 0, 0);
+    processSector(buff.data(), finalBuff.data(), blockLength >> 1,  0, 0, 0);
     printf("  Aligned Data: \n");
-    dumpDataBlock(finalBuff, blockLength >> 1);
-    //delete[] finalBuff;
+    dumpDataBlock(finalBuff.data(), blockLength >> 1);
 #endif
-    //delete[] buff;
 #endif
     length = blockLength + 3;
 

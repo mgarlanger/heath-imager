@@ -8,11 +8,13 @@
 #include <sys/stat.h>
 #include <string.h>
 #include <unistd.h>
+#include <errno.h>
+#include <filesystem>
+#include <string>
+namespace fs = std::filesystem;
 
 //#include <map>
 
-
-const int maxDirectoryLength_c = 100;
 
 static int usage(char *progName)
 {
@@ -61,8 +63,6 @@ int
 main(int argc, char *argv[])
 {
 
-    char directoryName[maxDirectoryLength_c + 1];
-
     if (argc != 2)
     {
         usage(argv[0]);
@@ -76,21 +76,34 @@ main(int argc, char *argv[])
         return 1;
     }
 
-    char* ptr = strrchr(argv[1], '.');
-    int length = ptr - argv[1];
-    printf(" length: %d\n", length);
-    if (length > maxDirectoryLength_c) {
-       length = maxDirectoryLength_c;
+    // output directory sits next to the image, named after it without the
+    // extension; with no extension, add a suffix so it can't clash with the file
+    fs::path dirPath(argv[1]);
+    if (dirPath.has_extension())
+    {
+        dirPath.replace_extension();
     }
-    strncpy(directoryName, argv[1], length);
-    directoryName[length] = 0;
-    mkdir(directoryName, 0777);
-    chdir(directoryName);
+    else
+    {
+        dirPath += "_files";
+    }
+    std::string directoryName = dirPath.string();
+
+    if ((mkdir(directoryName.c_str(), 0777) != 0) && (errno != EEXIST))
+    {
+        printf("Unable to create directory: %s (%s)\n", directoryName.c_str(), strerror(errno));
+        return 1;
+    }
+    if (chdir(directoryName.c_str()) != 0)
+    {
+        printf("Unable to change to directory: %s (%s)\n", directoryName.c_str(), strerror(errno));
+        return 1;
+    }
 
     //printf("------------------------\n");
     //printf("  Read Complete\n");
     //printf("------------------------\n");
-    printf(" directoryName: %s\n", directoryName);
+    printf(" directoryName: %s\n", directoryName.c_str());
 
 
     bool isValidCPM = CPM::isValidImage(*image);

@@ -15,7 +15,7 @@ class Sector;
 
 struct DiskInfo {
     uint8_t  volSer;         /* 0     Serial number        */
-    uint16_t iDate;          /* 1-2   Date INITed          */
+    uint16_t initDate;       /* 1-2   Date INITed          */
     uint16_t dirSector;      /* 3-4   Start of DIRectory   */
     uint16_t grtSector;      /* 5-6   GRT sector           */ 
     uint8_t  spg;            /* 7     sectors per group    */ //HRJ 2,4,8
@@ -49,7 +49,8 @@ public:
 
     void     printDate(uint16_t date);
     void     fprintDate(uint16_t date);
-    void     printDirectory(uint16_t clusterNumber);
+    void     printDirectory(uint16_t clusterNumber,
+                            uint16_t depth = 0);
     bool     loadRGT();
     bool     loadGRT();
     bool     printDirectoryEntry(uint8_t *entry);

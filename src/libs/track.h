@@ -40,6 +40,10 @@ public:
 
     Sector *getSector(uint16_t sectorNum);
 
+    //! sectors in the order stored in the image (physical sector slot order)
+    size_t  getSectorCount() const          { return sectors_m.size(); }
+    Sector *getSectorAt(size_t index) const { return (index < sectors_m.size()) ? sectors_m[index] : nullptr; }
+
     uint8_t getErrorCount();
 
     bool dump(int level);

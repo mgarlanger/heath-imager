@@ -20,13 +20,21 @@ int main(int argc, char *argv[]) {
 
     std::string infile(argv[1]);
 
-    image->loadFile(infile.c_str());
+    if (!image->loadFile(infile.c_str()))
+    {
+        printf("Unable to load file: %s\n", infile.c_str());
+        return 1;
+    }
 
     std::string outfile;
 
     if (argc == 2) 
     {
-        outfile.assign(argv[1], infile.rfind("."));
+        // drop the extension, if the file name has one
+        size_t dot = infile.rfind('.');
+        size_t slash = infile.rfind('/');
+        outfile = ((dot != std::string::npos) && ((slash == std::string::npos) || (dot > slash)))
+                  ? infile.substr(0, dot) : infile;
         outfile.append(".h17raw");
     }
     else 
@@ -40,12 +48,18 @@ int main(int argc, char *argv[]) {
 
     image->analyze();
 
-    image->saveAsRaw(outfile.c_str());
-    
+    int status = 0;
+
+    if (!image->saveAsRaw(outfile.c_str()))
+    {
+        printf("Unable to save file\n");
+        status = 1;
+    }
+
     if (image)
     {
         delete image;
     } 
-    return 0; 
+    return status; 
 }
 

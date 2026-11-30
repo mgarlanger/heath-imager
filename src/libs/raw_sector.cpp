@@ -40,12 +40,30 @@ RawSector::RawSector(uint8_t  *buf,
                      uint32_t  size,
                      uint16_t &length)
 {
+     // length stays 0 on any error, so the caller stops parsing
+     length = 0;
+     bufSize_m = 0;
+     buf_m = nullptr;
+     sector_m = 0;
+
+     if (size < 4)
+     {
+         printf("Insufficient space for raw sector sub-block: %u\n", size);
+         return;
+     }
+
      if (buf[0] == H17Disk::RawSectorDataId)
      {
          sector_m =  buf[1];
-         bufSize_m = (buf[2] << 8) | buf[3];
-         // TODO make sure bufSize_m isn't larger than size
-         //
+         uint16_t bufSize = (buf[2] << 8) | buf[3];
+
+         if (((uint32_t) bufSize + 4 > size) || (bufSize > 0xffff - 4))
+         {
+             printf("Raw sector length exceeds raw track: %u > %u\n", bufSize + 4, size);
+             return;
+         }
+
+         bufSize_m = bufSize;
          buf_m = (uint8_t*) new char[bufSize_m];
          memcpy(buf_m, &buf[4], bufSize_m);
 

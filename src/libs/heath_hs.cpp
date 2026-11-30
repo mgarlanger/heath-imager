@@ -4,7 +4,7 @@
 //!
 
 #include "heath_hs.h"
-#include "decode.h"
+#include "heath_hs_decode.h"
 #include "disk_util.h"
 #include "fc5025.h"
 
@@ -342,8 +342,7 @@ HeathHSDisk::readSector(uint8_t *buffer,
                         uint8_t  sector)
 {
     unsigned char   raw[sectorRawBytes_c];  // as read in from the fc5025
-    unsigned char   data[sectorBytes_c];    // after removing clock-bits
-    unsigned char   out[sectorBytes_c];     // after processing sector for alignment
+    unsigned char   out[sectorBytes_c];     // after decoding and aligning the sector
 
     int   status = No_Error;
 
@@ -361,24 +360,12 @@ HeathHSDisk::readSector(uint8_t *buffer,
         memcpy(rawBuffer, raw, sectorRawBytes_c);
     }
 
+    status = decodeHeathHardSector(raw, out, maxSide_m, side, track, sector);
 
-    if (Decode::decodeFM(data, raw, sectorBytes_c) != 0)
+    if (status == Err_InvalidClocksBits)
     {
-        status = Err_InvalidClocksBits;
         return status;
     }
-
-    uint8_t expectedTrackNum;
-
-    if (maxSide_m == 2) {
-        expectedTrackNum = (track << 1) + side;
-    }
-    else
-    {
-        expectedTrackNum = track;
-    }
-
-    status = processSector(data, out, sectorBytes_c, side, expectedTrackNum, sector);
 
     printf("%s - side: %d t: %d sect: %d processStatus: %d\n", __FUNCTION__, side,
         track, sector, status);

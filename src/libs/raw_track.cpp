@@ -32,18 +32,45 @@ RawTrack::RawTrack(uint8_t  *buf,
                    uint32_t &length)
 {
     // printf("Track::Track buf[0]: %d\n", buf[0]);
+    // length stays 0 on any error, so the caller stops parsing
+    length = 0;
+    side_m = 0;
+    track_m = 0;
+    size_m = 0;
+
+    if (size < 7)
+    {
+        printf("Insufficient space for raw track sub-block: %u\n", size);
+        return;
+    }
+
     if (H17Disk::RawTrackDataId == buf[0])
     {
         side_m =  buf[1];
         track_m = buf[2];
-        size_m = (buf[3] << 24) | (buf[4] << 16) | (buf[5] << 8) | buf[6];
+        size_m = ((uint32_t) buf[3] << 24) | (buf[4] << 16) | (buf[5] << 8) | buf[6];
+
+        if ((size_m > size) || (size - size_m < 7))
+        {
+            printf("Raw track length exceeds raw data block: %u (block %u)\n", size_m, size);
+            size_m = 0;
+            return;
+        }
+
         uint32_t pos = 0;
-        uint16_t cur_length;
+        uint16_t cur_length = 0;
 
         while(pos < size_m)
         {
             // printf("Track::Track pos: %d  buf[pos]: %d\n", pos, buf[pos + 5]);
-            sectors_m.push_back(new RawSector(&buf[pos + 7], size_m - pos, cur_length));
+            RawSector *sector = new RawSector(&buf[pos + 7], size_m - pos, cur_length);
+
+            if (cur_length == 0)
+            {
+                delete sector;
+                return;
+            }
+            sectors_m.push_back(sector);
             pos += cur_length;
         }
         length = size_m + 7;
@@ -80,6 +107,19 @@ RawTrack::addRawSector(RawSector *sector)
     sectors_m.push_back(sector);
 
     return true;
+}
+
+
+//! get a raw sector by its position in the track, which is the order it was read
+//!
+//! @param index   position in the track
+//!
+//! @return raw sector, or nullptr if index is out of range
+//!
+RawSector *
+RawTrack::getSector(size_t index) const
+{
+    return (index < sectors_m.size()) ? sectors_m[index] : nullptr;
 }
 
 

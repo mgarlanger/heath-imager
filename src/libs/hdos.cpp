@@ -8,6 +8,7 @@
 #include "h17block.h"
 
 #include "sector.h"
+#include "disk_util.h"
 #include <stdio.h>
 
 #define SUMMARY 1
@@ -18,48 +19,46 @@
 //!
 HDOS::HDOS(H17Disk* diskImage): diskImage_m(diskImage)
 {
-    diskData_m = (H17DataBlock *) diskImage_m->getH17Block(H17Block::DataBlock_c);
+    diskData_m = (H17DataBlock *) diskImage_m->getH17Block(H17Disk::DataBlock_c);
     H17DiskFormatBlock *diskFormat = (H17DiskFormatBlock *)
-                diskImage_m->getH17Block(H17Block::DiskFormatBlock_c);
+                diskImage_m->getH17Block(H17Disk::DiskFormatBlock_c);
+
+    fatalError_m = false;
+    indexFile_m = nullptr;
+    numFiles_m = 0;
+    usedSectors_m = 0;
+
+    if (!diskFormat)
+    {
+        printf("No disk format block\n");
+        fatalError_m = true;
+        return;
+    }
 
     sides_m = diskFormat->getSides();
     tracks_m = diskFormat->getTracks();
-    fatalError_m = false;
-    // indexFile_m = fopen("0_index.info","w");
 
+    // loadDiskInfo() validates spg and volSize, so the division below is safe
+    // and numClusters_m fits in RGT and GRT
     if (!loadDiskInfo())
     {
-        fprintf(indexFile_m, "Unable to load disk info\n");
+        printf("Unable to load disk info\n");
         fatalError_m = true;
-    }
-
-    // early INIT versions (1.5,1.6) did not set volSize, so default to 400
-    // TODO make sure INIT version is expected.
-    if (diskInfo_m.volSize == 0)
-    {
-        diskInfo_m.volSize = 400;
-    }
- 
-    if ((diskInfo_m.volSize != 400) && (diskInfo_m.volSize != 800) && (diskInfo_m.volSize != 1600))
-    {
-        fatalError_m = true;
+        return;
     }
 
     numClusters_m = diskInfo_m.volSize / diskInfo_m.spg;
     if (!loadRGT())
     {
-        fprintf(indexFile_m, "Unable to load RGT\n");
+        printf("Unable to load RGT\n");
         fatalError_m = true;
     }
 
     if (!loadGRT())
     {
-        fprintf(indexFile_m, "Unable to load GRT\n");
+        printf("Unable to load GRT\n");
         fatalError_m = true;
     }
-
-    numFiles_m = 0;
-    usedSectors_m = 0;
 
     if (!fatalError_m)
     {
@@ -69,14 +68,29 @@ HDOS::HDOS(H17Disk* diskImage): diskImage_m(diskImage)
 
 HDOS::~HDOS()
 {
-   fclose(indexFile_m);
+   if (indexFile_m)
+   {
+       fclose(indexFile_m);
+   }
 }
 
 bool
 HDOS::loadDiskInfo(H17DataBlock *diskData,
                    DiskInfo     &diskInfo)
 {
+    if (!diskData)
+    {
+        printf("No data block, aborting\n");
+        return false;
+    }
+
     Sector *sector = diskData->getSector(9);
+
+    if (!sector)
+    {
+        printf("Missing label sector, aborting\n");
+        return false;
+    }
 
     uint8_t error = sector->getErrorCode();
     bool earlyVer = false;
@@ -94,7 +108,7 @@ HDOS::loadDiskInfo(H17DataBlock *diskData,
     diskInfo.volSer     = data[0];
 
     // Init date
-    diskInfo.iDate      = data[2] << 8 | data[1];
+    diskInfo.initDate   = data[2] << 8 | data[1];
 
     // Directory Sector
     diskInfo.dirSector  = data[4] << 8 | data[3];
@@ -143,6 +157,13 @@ HDOS::loadDiskInfo(H17DataBlock *diskData,
     if ((diskInfo.volSize != 400) && (diskInfo.volSize != 800) && (diskInfo.volSize != 1600))
     {
         printf("Wrong volSize: %d\n", diskInfo.volSize);
+        return false;
+    }
+
+    // RGT and GRT hold one byte per cluster in a single 256-byte sector
+    if (diskInfo.volSize / diskInfo.spg > 256)
+    {
+        printf("Too many clusters: volSize: %d  spg: %d\n", diskInfo.volSize, diskInfo.spg);
         return false;
     }
 
@@ -221,7 +242,7 @@ HDOS::loadDiskInfo(H17DataBlock *diskData,
 bool
 HDOS::isValidImage(H17Disk& diskImage)
 {
-    H17DataBlock *diskData = (H17DataBlock *) diskImage.getH17Block(H17Block::DataBlock_c);
+    H17DataBlock *diskData = (H17DataBlock *) diskImage.getH17Block(H17Disk::DataBlock_c);
     DiskInfo      diskInfo;
 
     if (!HDOS::loadDiskInfo(diskData, diskInfo))
@@ -304,7 +325,7 @@ HDOS::dumpInfo()
     printf("    Volume Number: %u\n", diskInfo_m.volSer);
 
     printf("    Init Date:     ");
-    printDate(diskInfo_m.iDate);
+    printDate(diskInfo_m.initDate);
     printf("\n");
 
     printf("    Start of DIR:  %d\n", diskInfo_m.dirSector);
@@ -355,12 +376,23 @@ HDOS::getFreeSpace()
     uint16_t space = 0;
 
     // Free chain starts with 0
-    uint8_t cluster = GRT[0];
+    uint8_t  cluster = GRT[0];
+    uint16_t count   = 0;
 
-    while(cluster)
+    // a valid chain visits each cluster at most once; a longer one is a loop
+    while (cluster && (count++ < numClusters_m))
     {
         space += diskInfo_m.spg;
         cluster = GRT[cluster];
+    }
+
+    if (cluster)
+    {
+        printf("Bad free chain - loops or exceeds %d clusters\n", numClusters_m);
+        if (indexFile_m)
+        {
+            fprintf(indexFile_m, "Bad free chain - loops or exceeds %d clusters\n", numClusters_m);
+        }
     }
 
     return space;
@@ -370,47 +402,9 @@ HDOS::getFreeSpace()
 bool
 HDOS::loadDiskInfo()
 {
-    diskData_m = (H17DataBlock *) diskImage_m->getH17Block(H17Block::DataBlock_c);
+    diskData_m = (H17DataBlock *) diskImage_m->getH17Block(H17Disk::DataBlock_c);
 
-    Sector *sector = diskData_m->getSector(9);
-
-    uint8_t error = sector->getErrorCode();
-
-    if (error != 0)
-    {
-        printf("Error on label sector, aborting: %d\n", error);
-
-        return false;
-    }
-
-    uint8_t *data = sector->getSectorData();
-
-    diskInfo_m.volSer = data[0];
-    diskInfo_m.iDate  = data[2] << 8 | data[1];
-    diskInfo_m.dirSector  = data[4] << 8 | data[3];
-    diskInfo_m.grtSector  = data[6] << 8 | data[5];
-    diskInfo_m.spg = data[7];
-    diskInfo_m.volType = data[8];
-    diskInfo_m.initVer = data[9];
-    diskInfo_m.rgtSector = data[11] << 8 | data[10];
-    diskInfo_m.volSize   = data[13] << 8 | data[12];
-    diskInfo_m.sectSize  = data[15] << 8 | data[14];
-    diskInfo_m.dkFlags   = data[16];
-
-    for (int i = 0; i < 60; i++)
-    {
-        diskInfo_m.label[i] = data[17+i];
-    }
-
-    diskInfo_m.reserved = data[78] << 8 | data[77];
-    diskInfo_m.spt   = data[79];
-
-    for (int i = 0; i < 176; i++)
-    {
-        diskInfo_m.unused[i] = data[i + 80];
-    }
-
-    return true;
+    return loadDiskInfo(diskData_m, diskInfo_m);
 }
 
 void
@@ -451,7 +445,7 @@ HDOS::printDate(uint16_t date)
 Sector *
 HDOS::getSector(uint16_t sectorNum)
 {
-    diskData_m = (H17DataBlock *) diskImage_m->getH17Block(H17Block::DataBlock_c);
+    diskData_m = (H17DataBlock *) diskImage_m->getH17Block(H17Disk::DataBlock_c);
 
     // if single-sided, direct access is available
     if (sides_m == 1)
@@ -470,15 +464,39 @@ HDOS::getSector(uint16_t sectorNum)
 
 
 void
-HDOS::printDirectory(uint16_t clusterNumber)
+HDOS::printDirectory(uint16_t clusterNumber,
+                     uint16_t depth)
 {
     uint8_t cluster[512];
 
-    Sector *sector = getSector(clusterNumber);;
-    Sector *sector2 = getSector(clusterNumber + 1);;
+    // each directory block is two sectors, so a valid chain can't be longer
+    // than this; a longer one is a loop
+    if ((clusterNumber + 1 >= diskInfo_m.volSize) || (depth > diskInfo_m.volSize / 2))
+    {
+        printf("Invalid directory block: %d\n", clusterNumber);
+        if (indexFile_m)
+        {
+            fprintf(indexFile_m, "Invalid directory block: %d\n", clusterNumber);
+        }
+        return;
+    }
 
-    uint8_t *data = sector->getSectorData();
-    uint8_t *data2 = sector2->getSectorData();
+    Sector *sector = getSector(clusterNumber);
+    Sector *sector2 = getSector(clusterNumber + 1);
+
+    uint8_t *data = sector ? sector->getSectorData() : nullptr;
+    uint8_t *data2 = sector2 ? sector2->getSectorData() : nullptr;
+
+    if (!data || !data2)
+    {
+        printf("Directory sector missing: %d\n", data ? clusterNumber + 1 : clusterNumber);
+        if (indexFile_m)
+        {
+            fprintf(indexFile_m, "Directory sector missing: %d\n",
+                    data ? clusterNumber + 1 : clusterNumber);
+        }
+        return;
+    }
 
     for (int i = 0; i < 256; i++)
     {
@@ -517,7 +535,7 @@ HDOS::printDirectory(uint16_t clusterNumber)
 
     if (!endOfDirectory && nextBlockNumber)
     {
-        printDirectory(nextBlockNumber);
+        printDirectory(nextBlockNumber, depth + 1);
     }
 
 #else
@@ -545,7 +563,7 @@ HDOS::printDirectory(uint16_t clusterNumber)
     printf("   Next cluster block number: %d\n", nextBlockNumber);
     if (nextBlockNumber)
     {
-        printDirectory(nextBlockNumber);
+        printDirectory(nextBlockNumber, depth + 1);
     }
     else
     {
@@ -601,7 +619,12 @@ HDOS::printDirectoryEntry(uint8_t *entry)
     }
 
     fprintf(indexFile_m, ".");
-    fileName[fileNamePos++] = '.';
+
+    // only add the dot when there is an extension
+    if (entry[pos])
+    {
+        fileName[fileNamePos++] = '.';
+    }
 
     // File extension
     for (int j = 0; j < 3; j++)
@@ -701,7 +724,10 @@ HDOS::printDirectoryEntry(uint8_t *entry)
         pos++;
     }
     printf(".");
-    fileName[fileNamePos++] = '.';
+    if (entry[pos])
+    {
+        fileName[fileNamePos++] = '.';
+    }
     for (int j = 0; j < 3; j++)
     {
         if (entry[pos])
@@ -789,18 +815,17 @@ HDOS::saveSector(FILE     *file,
                  uint16_t  sectorNum)
 {
     Sector  *sector = getSector(sectorNum);
+    uint8_t *data   = sector ? sector->getSectorData() : nullptr;
 
-    if (!sector)
-    {
-        printf("Sector not found\n");
-        return 0;
-    }
-
-    uint8_t *data   = sector->getSectorData();
     if (!data)
     {
-        printf("Data not found\n");
-        return 0;
+        // keep the rest of the file at the right offset, and count it as bad
+        printf("Sector not found: %d\n", sectorNum);
+
+        static const uint8_t blank[256] = { 0 };
+        fwrite(blank, sizeof(blank), 1, file);
+
+        return Err_ReadError;
     }
 
     uint8_t  error  = sector->getErrorCode();
@@ -869,6 +894,12 @@ HDOS::saveFile(char    *filename,
     uint16_t  sizeInSectors = 0;
     uint16_t  badSectors    = 0;
 
+    if (!file)
+    {
+        printf("Unable to create file: %s\n", filename);
+        return 0;
+    }
+
 #if SUMMARY
     while ((pos != lastGroup) && (count++ < numClusters_m))
     {
@@ -907,6 +938,8 @@ HDOS::saveFile(char    *filename,
     }
 #endif
 
+    fclose(file);
+
     return badSectors;
 }
 
@@ -915,6 +948,13 @@ bool
 HDOS::loadRGT()
 {
    Sector  *sector = getSector(diskInfo_m.rgtSector);
+
+   if (!sector)
+   {
+       printf("Missing RGT sector\n");
+       return false;
+   }
+
    uint8_t  error  = sector->getErrorCode();
 
    if (error != 0)
@@ -946,6 +986,13 @@ bool
 HDOS::loadGRT()
 {
    Sector *sector = getSector(diskInfo_m.grtSector);
+
+   if (!sector)
+   {
+       printf("Missing GRT sector\n");
+       return false;
+   }
+
    uint8_t error  = sector->getErrorCode();
 
    if (error != 0)

@@ -23,24 +23,24 @@ public:
 
     // Block IDs
     //
-    static const uint8_t DiskFormatBlock_c;
-    static const uint8_t FlagsBlock_c;
-    static const uint8_t LabelBlock_c;
-    static const uint8_t CommentBlock_c;
-    static const uint8_t DateBlock_c;
-    static const uint8_t ImagerBlock_c;
-    static const uint8_t ProgramBlock_c;
+    static const uint8_t DiskFormatBlock_c = 0x00;
+    static const uint8_t FlagsBlock_c      = 0x01;
+    static const uint8_t LabelBlock_c      = 0x02;
+    static const uint8_t CommentBlock_c    = 0x03;
+    static const uint8_t DateBlock_c       = 0x04;
+    static const uint8_t ImagerBlock_c     = 0x05;
+    static const uint8_t ProgramBlock_c    = 0x06;
    
-    static const uint8_t DataBlock_c;
-    static const uint8_t RawDataBlock_c;
+    static const uint8_t DataBlock_c       = 0x10;
+    static const uint8_t RawDataBlock_c    = 0x30;
 
     // SubBlock IDs
     //
-    static const uint8_t TrackDataId;
-    static const uint8_t SectorDataId;
+    static const uint8_t TrackDataId       = 0x11;
+    static const uint8_t SectorDataId      = 0x12;
 
-    static const uint8_t RawTrackDataId;
-    static const uint8_t RawSectorDataId;
+    static const uint8_t RawTrackDataId    = 0x31;
+    static const uint8_t RawSectorDataId   = 0x32;
 
     // flags
     static const uint8_t DistUnknown;
@@ -59,17 +59,15 @@ public:
     static const uint8_t MandatoryFlag_Mandatory;
     static const uint8_t MandatoryFlag_NotMandatory;
 
-
-    // Open a file
     virtual bool openForWrite(const char *name);
     virtual bool openForRead(const char *name);
-    //virtual bool openForRecovery(const char *name);
-    virtual bool fileExists(const char *name);
 
+    // Open a file
     virtual bool loadFile(const char *name);
     virtual bool saveFile(const char  *name);
     virtual bool saveAsH8D(const char *name);
     virtual bool saveAsRaw(const char *name);
+    virtual bool saveAsH17v2(const char *name);
 
     virtual bool loadBuffer(unsigned char buf[], unsigned int size);
     virtual bool loadHeader(unsigned char buf[], unsigned int size, unsigned int &length);
@@ -169,12 +167,16 @@ public:
                                          uint16_t  length);
 
 //  - raw data...    virtual bool convertToData();
-
     virtual H17Block* getH17Block(uint8_t blockId);
 
     static const uint8_t versionMajor_c;
     static const uint8_t versionMinor_c;
     static const uint8_t versionPoint_c;
+
+protected:
+    //virtual bool openForRecovery(const char *name);
+    virtual bool fileExists(const char *name);
+
 
 private:
 
