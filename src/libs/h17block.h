@@ -236,6 +236,9 @@ public:
     virtual bool         analyze();
     virtual void         printBlockName();
 
+    virtual size_t       getTrackCount() const { return rawTracks_m.size(); }
+    virtual RawTrack *   getRawTrack(size_t index) const;
+
 private:
     std::vector<RawTrack *> rawTracks_m;
 

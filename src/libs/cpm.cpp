@@ -141,8 +141,10 @@ CPM::validateDirectory(H17DataBlock *diskData, uint8_t sides, uint8_t tracks)
         Sector *sector = getSector(diskData, sides, dirSector);
         if (!sector)
         {
+            // the directory readers need every directory sector, so a
+            // missing one (e.g. a truncated image) can't be a valid CP/M disk
             printf("unable to find sector - sides: %d dirSector: %d\n", sides, dirSector);
-            continue;
+            return false;
         }
 
         uint8_t *data = sector->getSectorData();

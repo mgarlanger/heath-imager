@@ -18,7 +18,7 @@ _FC5025LIB = fc5025lib.a
 FC5025LIB  = $(OUTPUT_DIR)$(_FC5025LIB)
 _H17LIB    = h17disk.a
 H17LIB     = $(OUTPUT_DIR)$(_H17LIB)
-FC5025SRCS = decode.cpp disk.cpp drive.cpp heath_hs.cpp fc5025.cpp 
+FC5025SRCS = decode.cpp heath_hs_decode.cpp disk.cpp drive.cpp heath_hs.cpp fc5025.cpp 
 _FC5025OBJS = $(FC5025SRCS:.cpp=.o)
 FC5025OBJS = $(addprefix $(OUTPUT_DIR),$(_FC5025OBJS))
 FC5025DEPS = $(FC5025OBJS:.o=.d)

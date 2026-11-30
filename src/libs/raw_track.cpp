@@ -83,6 +83,19 @@ RawTrack::addRawSector(RawSector *sector)
 }
 
 
+//! get a raw sector by its position in the track, which is the order it was read
+//!
+//! @param index   position in the track
+//!
+//! @return raw sector, or nullptr if index is out of range
+//!
+RawSector *
+RawTrack::getSector(size_t index) const
+{
+    return (index < sectors_m.size()) ? sectors_m[index] : nullptr;
+}
+
+
 //! writeToFile
 //!
 //! writes the raw track to a file

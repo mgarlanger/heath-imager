@@ -1290,6 +1290,12 @@ H17RawDataBlock::H17RawDataBlock(uint8_t  buf[],
     }
 }
 
+RawTrack *
+H17RawDataBlock::getRawTrack(size_t index) const
+{
+    return (index < rawTracks_m.size()) ? rawTracks_m[index] : nullptr;
+}
+
 H17RawDataBlock::~H17RawDataBlock()
 {
     // printf("%s: %lu\n", __PRETTY_FUNCTION__, rawTracks_m.size());

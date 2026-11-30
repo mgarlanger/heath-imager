@@ -851,6 +851,12 @@ HDOS::saveFile(char    *filename,
     uint16_t  sizeInSectors = 0;
     uint16_t  badSectors    = 0;
 
+    if (!file)
+    {
+        printf("Unable to create file: %s\n", filename);
+        return 0;
+    }
+
 #if SUMMARY
     while ((pos != lastGroup) && (count++ < numClusters_m))
     {
@@ -888,6 +894,8 @@ HDOS::saveFile(char    *filename,
         printf("\n-----------\n  Bad Chain - last cluster not zero: %d\n-----------\n", GRT[pos]);
     }
 #endif
+
+    fclose(file);
 
     return badSectors;
 }

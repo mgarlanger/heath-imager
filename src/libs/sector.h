@@ -41,6 +41,11 @@ public:
     uint8_t *getSectorData();
     uint8_t  getErrorCode();
 
+    //! physical sector number this block was stored under
+    uint8_t        getStoredSectorNum() const { return sector_m; }
+    const uint8_t *getBuf() const             { return buf_m; }
+    uint16_t       getBufSize() const         { return buf_m ? bufSize_m : 0; }
+
     static const uint8_t headerSize_c = 5;
 
     bool     dump(int level);

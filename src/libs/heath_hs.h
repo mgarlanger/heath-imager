@@ -7,6 +7,7 @@
 #define __HEATH_HS_H__
 
 #include "disk.h"
+#include "heath_hs_decode.h"
 
 
 class HeathHSDisk: virtual public Disk
@@ -84,10 +85,10 @@ private:
     // ideal sector size is 320 bytes, based on Heath's manual of 62.5 microSecond
     // per character, friction and other things such at drive's actual RPM can affect that.
     // set it so it should overlap the next sector.
-    static const uint16_t sectorBytes_c    = 350;
+    static const uint16_t sectorBytes_c    = HeathSectorBytes_c;
 
     // over read the sector - double the data bits due to clock bits.
-    static const uint16_t sectorRawBytes_c = 700;
+    static const uint16_t sectorRawBytes_c = HeathSectorRawBytes_c;
 };
 
 #endif
