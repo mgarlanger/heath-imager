@@ -107,6 +107,13 @@ H17Block::create(uint8_t  buf[],
             //! \todo check to see if mandatory , and skip the data.
     }
 
+    if (newBlock && !newBlock->isValid())
+    {
+        printf("Invalid contents in block: 0x%02x\n", buf[0]);
+        delete newBlock;
+        newBlock = nullptr;
+    }
+
     return newBlock;
 }
 
@@ -1016,12 +1023,20 @@ H17DataBlock::H17DataBlock(uint8_t buf[],
 
     size_m = size;
   
-    uint32_t length;
+    uint32_t length = 0;
     uint32_t pos = 0;
 
     while (pos < size)
     {
-        tracks_m.push_back(new Track(&buf[pos], size - pos, length));
+        Track *track = new Track(&buf[pos], size - pos, length);
+        tracks_m.push_back(track);
+
+        if (length == 0)
+        {
+            // malformed track, stop parsing
+            valid_m = false;
+            break;
+        }
         pos += length;
     }
      
@@ -1280,12 +1295,20 @@ H17RawDataBlock::H17RawDataBlock(uint8_t  buf[],
 
     size_m = size;
 
-    uint32_t length;
+    uint32_t length = 0;
     uint32_t pos = 0;
 
     while (pos < size)
     {
-        rawTracks_m.push_back(new RawTrack(&buf[pos], size - pos, length));
+        RawTrack *track = new RawTrack(&buf[pos], size - pos, length);
+        rawTracks_m.push_back(track);
+
+        if (length == 0)
+        {
+            // malformed raw track, stop parsing
+            valid_m = false;
+            break;
+        }
         pos += length;
     }
 }

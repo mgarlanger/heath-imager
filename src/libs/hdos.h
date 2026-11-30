@@ -49,7 +49,8 @@ public:
 
     void     printDate(uint16_t date);
     void     fprintDate(uint16_t date);
-    void     printDirectory(uint16_t clusterNumber);
+    void     printDirectory(uint16_t clusterNumber,
+                            uint16_t depth = 0);
     bool     loadRGT();
     bool     loadGRT();
     bool     printDirectoryEntry(uint8_t *entry);

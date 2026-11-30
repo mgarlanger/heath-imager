@@ -262,6 +262,65 @@ TEST(format_will_not_overwrite)
     CHECK(readFile(path).size() == 1);
 }
 
+//! write a v1 header followed by one block holding the given contents
+static std::string
+writeSingleBlockImage(const TempDir &dir, const std::string &name,
+                      uint8_t blockId, const std::vector<uint8_t> &contents)
+{
+    std::string path = dir.file(name);
+    std::ofstream f(path, std::ios::binary);
+
+    const uint8_t header[] = { 'H', '1', '7', 'D', 1, 0, 0 };
+    f.write((const char *) header, sizeof(header));
+
+    uint32_t size = contents.size();
+    const uint8_t blockHeader[] = { blockId, 0,
+                                    (uint8_t) (size >> 24), (uint8_t) (size >> 16),
+                                    (uint8_t) (size >>  8), (uint8_t) size };
+    f.write((const char *) blockHeader, sizeof(blockHeader));
+    f.write((const char *) contents.data(), contents.size());
+
+    return path;
+}
+
+TEST(format_rejects_oversized_subblocks)
+{
+    // regression: sub-block lengths were trusted, so these read past the
+    // end of the block and advanced by uninitialized lengths
+    TempDir dir;
+
+    struct Case { const char *name; uint8_t blockId; std::vector<uint8_t> contents; };
+    const std::vector<Case> cases = {
+        // raw track claims 255 bytes in an 8-byte block
+        { "raw_track", H17Disk::RawDataBlock_c,
+          { H17Disk::RawTrackDataId, 0, 0, 0, 0, 0, 255, 0x00 } },
+        // raw sector claims more than its raw track holds
+        { "raw_sector", H17Disk::RawDataBlock_c,
+          { H17Disk::RawTrackDataId, 0, 0, 0, 0, 0, 4,
+            H17Disk::RawSectorDataId, 0, 0x01, 0x00 } },
+        // track claims 0xffff bytes
+        { "track", H17Disk::DataBlock_c,
+          { H17Disk::TrackDataId, 0, 0, 0xff, 0xff, 0x00 } },
+        // sector claims more than its track holds
+        { "sector", H17Disk::DataBlock_c,
+          { H17Disk::TrackDataId, 0, 0, 0, 5,
+            H17Disk::SectorDataId, 0, 0, 0x01, 0x00 } },
+        // unexpected sub-block id
+        { "bad_id", H17Disk::DataBlock_c,
+          { H17Disk::TrackDataId, 0, 0, 0, 5, 0x00, 0, 0, 0, 0 } },
+        // truncated track header
+        { "short", H17Disk::DataBlock_c, { H17Disk::TrackDataId, 0 } },
+    };
+
+    for (const Case &c : cases)
+    {
+        std::string path = writeSingleBlockImage(dir, std::string(c.name) + ".h17disk",
+                                                 c.blockId, c.contents);
+        H17Disk image;
+        CHECK_MSG(!image.loadFile(path.c_str()), c.name);
+    }
+}
+
 TEST(format_rejects_garbage)
 {
     TempDir     dir;

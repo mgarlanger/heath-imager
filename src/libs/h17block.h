@@ -39,6 +39,9 @@ public:
     virtual uint8_t      getBlockId() = 0;
     virtual void         printBlockName() = 0;
 
+    //! false if the block's contents could not be parsed
+    bool                 isValid() const { return valid_m; }
+
     static H17Block *create(uint8_t buf[], uint32_t size);
 
 protected:
@@ -48,6 +51,7 @@ protected:
 
     uint32_t               size_m;
     uint8_t               *buf_m;
+    bool                   valid_m = true;
 };
 
 

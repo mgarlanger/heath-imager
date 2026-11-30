@@ -260,6 +260,8 @@ encodeRawSector(const SyntheticSector &s)
     }
     bytes.push_back(dcs);
 
+    bytes.insert(bytes.end(), s.suffix.begin(), s.suffix.end());
+
     // H17 serial data goes out least-significant bit first
     std::vector<bool> bits(s.bitOffset, false);
     for (uint8_t b : bytes)

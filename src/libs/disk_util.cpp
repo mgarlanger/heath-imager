@@ -187,6 +187,10 @@ alignSector(uint8_t  *out,
         pos++;
     }
 
+    // end of the data block and its checksum; output before this is never
+    // treated as gap
+    const uint16_t dataEnd = outPos;
+
     // \todo should skip past the partial byte
     // out[pos++] = 0;
 
@@ -209,9 +213,10 @@ alignSector(uint8_t  *out,
                     pos++;
                     bitOffset2 = 0;
                 }
-                else if (outPos > 0)
+                else if (outPos > dataEnd)
                 {
-                    // sync straddles this byte, the previous output byte is gap
+                    // sync straddles this byte, the previous output byte is
+                    // gap, unless it is the data checksum just copied out
                     out[outPos - 1] = 0;
                 }
 
@@ -431,8 +436,9 @@ processSector(uint8_t  *buffer,
         return Err_InvalidHeaderChecksum;
     }
 
-    // look for the sync prefix for the data portion of the sector
-    for (int i = 0; i < 64; i++)
+    // look for the sync prefix for the data portion of the sector. It must
+    // leave room for the 256 data bytes and the checksum that follow it.
+    for (int i = 0; (i < 64) && (pos + 257 < length); i++)
     {
         if (buffer[pos] == PrefixSyncChar_c)
         {
@@ -441,7 +447,7 @@ processSector(uint8_t  *buffer,
         pos++;
     }
 
-    if (buffer[pos++] != PrefixSyncChar_c)
+    if ((pos + 257 >= length) || (buffer[pos++] != PrefixSyncChar_c))
     {
         //printf("Data sync missed (T: %d S: %d) - pos: 0x%06x\n", track, sector, pos);
         return Err_MissingDataSync;

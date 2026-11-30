@@ -25,6 +25,8 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <csignal>
+#include <cstdlib>
 #include <sstream>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -94,9 +96,22 @@ using SampleCheck = std::function<int(const TempDir &, const std::string &, std:
 
 const int abortedCheck_c = -1000;
 
-//! Run one image's check in a forked child so a crash in the library on a
-//! damaged image is reported as a failure of that image instead of killing
-//! the whole run. The TempDir belongs to the parent, so it is always removed.
+//! Seconds one image's check may run before it is killed. A healthy image
+//! takes well under a second; this only catches hangs, such as following a
+//! looping chain on a damaged disk. H17_SAMPLE_TIMEOUT overrides it, 0 = none.
+unsigned
+sampleTimeout()
+{
+    const unsigned defaultTimeout_c = 30;
+    const char    *env              = getenv("H17_SAMPLE_TIMEOUT");
+
+    return (env && *env) ? (unsigned) strtoul(env, nullptr, 10) : defaultTimeout_c;
+}
+
+//! Run one image's check in a forked child so a crash or hang in the library
+//! on a damaged image is reported as a failure of that image instead of
+//! killing or stalling the whole run. The TempDir belongs to the parent, so it
+//! is always removed.
 int
 runIsolated(const SampleCheck &check, const TempDir &tmp, const std::string &img, std::string &detail)
 {
@@ -107,6 +122,8 @@ runIsolated(const SampleCheck &check, const TempDir &tmp, const std::string &img
     }
     fflush(stdout);
     fflush(stderr);
+
+    const unsigned timeout = sampleTimeout();
 
     pid_t pid = fork();
     if (pid < 0)
@@ -122,6 +139,9 @@ runIsolated(const SampleCheck &check, const TempDir &tmp, const std::string &img
         {
             freopen("/dev/null", "w", stdout);
         }
+
+        // SIGALRM's default action ends the child; the parent reports it
+        alarm(timeout);
 
         int         errors;
         std::string d;
@@ -160,6 +180,14 @@ runIsolated(const SampleCheck &check, const TempDir &tmp, const std::string &img
 
     int status = 0;
     waitpid(pid, &status, 0);
+
+    if (WIFSIGNALED(status) && (WTERMSIG(status) == SIGALRM))
+    {
+        // a hang is always a failure, whatever the image's known differences allow
+        reportFailure(__FILE__, __LINE__,
+                      baseName(img) + ": timed out after " + std::to_string(timeout) + " s (hang?)");
+        return abortedCheck_c;
+    }
 
     if (WIFSIGNALED(status))
     {
@@ -217,7 +245,7 @@ forEachSample(const std::string &testName,
         errors = runIsolated(check, tmp, img, detail);
         if (errors == abortedCheck_c)
         {
-            // a REQUIRE inside check() already reported the failure
+            // a REQUIRE inside check(), or a timeout, already reported the failure
             continue;
         }
 

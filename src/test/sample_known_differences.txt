@@ -45,9 +45,9 @@ samples_extract_matches_stored 218-D5_SpacePirates.h17disk                      
 samples_extract_matches_stored 885-1093_DND.h17disk                                  4
 samples_extract_matches_stored CPM_BDSC_USERS_GROUP_C_UTILITIES.h17disk              2
 samples_extract_matches_stored CPM_BDSC_USERS_GROUP__copy_1.h17disk                  2
-samples_extract_matches_stored CPM_CHUG_ARTICLE_INDEX.h17disk                        1
+samples_extract_matches_stored CPM_CHUG_ARTICLE_INDEX.h17disk                       42  # CP/M disk that also passes HDOS checks; the 2022 extractor crashed in the HDOS directory walk, so the stored label/index are empty and cpm/ is missing. It now runs to the end.
 samples_extract_matches_stored CPM_CUG_Vol_47_MODEM-7_BASIC-E_400K.h17disk           2
-samples_extract_matches_stored CPM_Colorgraphics_23Jun83_400K.h17disk                1
+samples_extract_matches_stored CPM_Colorgraphics_23Jun83_400K.h17disk               31  # CP/M disk that also passes HDOS checks; the 2022 extractor crashed in the HDOS directory walk, so the stored label/index are empty and cpm/ is missing. It now runs to the end.
 samples_extract_matches_stored CPM_DATASTAR_FORMGEN.h17disk                          4
 samples_extract_matches_stored CPM_DBASE_II_v_2_0.h17disk                            2
 samples_extract_matches_stored CPM_HRUN_BOOTABLE_400K.h17disk                        2

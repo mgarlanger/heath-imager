@@ -33,17 +33,43 @@ Track::Track(uint8_t  *buf,
              uint32_t  size,
              uint32_t &length)
 {
+     // length stays 0 on any error, so the caller stops parsing
+     length = 0;
+     side_m = 0;
+     track_m = 0;
+     size_m = 0;
+
+     if (size < 5)
+     {
+         printf("Insufficient space for track sub-block: %u\n", size);
+         return;
+     }
+
      if (H17Disk::TrackDataId == buf[0])
      {
          side_m =  buf[1];
          track_m = buf[2];
          size_m = (buf[3] << 8) | buf[4];
+
+         if ((uint32_t) size_m + 5 > size)
+         {
+             printf("Track length exceeds data block: %u > %u\n", size_m + 5, size);
+             return;
+         }
+
          uint16_t pos = 0;
-         uint16_t cur_length;
+         uint16_t cur_length = 0;
 
          while(pos < size_m)
          {
-             sectors_m.push_back(new Sector(&buf[pos + 5], size_m - pos, cur_length));
+             Sector *sector = new Sector(&buf[pos + 5], size_m - pos, cur_length);
+
+             if (cur_length == 0)
+             {
+                 delete sector;
+                 return;
+             }
+             sectors_m.push_back(sector);
              pos += cur_length;
          }
          length = size_m + 5;

@@ -67,6 +67,7 @@ struct SyntheticSector
     std::vector<uint8_t> prefix;    //!< bytes ahead of the leading gap (e.g. noise after the hole)
     uint16_t leadingGap   = 16;     //!< zero bytes before the header sync
     uint16_t headerGap    = 10;     //!< zero bytes between header and data sync
+    std::vector<uint8_t> suffix;    //!< bytes right after the data checksum (e.g. write-gate noise)
     unsigned bitOffset    = 0;      //!< extra zero data bits before everything (0-7)
     bool     oddPhase     = false;  //!< start the raw stream on a data cell instead of a clock cell
 

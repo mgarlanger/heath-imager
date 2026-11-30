@@ -58,7 +58,8 @@ usage(const char *prog)
               << "  filter   run only tests whose name contains this substring\n"
               << "Environment:\n"
               << "  H17_SAMPLES        directory searched recursively for *.h17disk sample images\n"
-              << "  H17_SAMPLE_LIMIT   max images to use per sample test (default 12, 0 = all)\n";
+              << "  H17_SAMPLE_LIMIT   max images to use per sample test (default 12, 0 = all)\n"
+              << "  H17_SAMPLE_TIMEOUT seconds before one image's check is killed as hung (default 30, 0 = none)\n";
 }
 
 

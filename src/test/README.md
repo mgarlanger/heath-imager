@@ -52,7 +52,10 @@ Sample files are never opened in place. Each image and its siblings are copied
 into a fresh temp directory, and every read and write uses the copy. The temp
 directory is removed afterwards; set `H17_KEEP_TEMP=1` to keep it. Each image
 is checked in a forked child process, so if the library crashes on a damaged
-image, that image is reported as a failure and the run continues.
+image, that image is reported as a failure and the run continues. A check that
+runs longer than `H17_SAMPLE_TIMEOUT` seconds (`SAMPLE_TIMEOUT=` on `make`,
+default 30, `0` = no limit) is killed and always fails, even for an image
+listed in the known differences, since it is almost certainly a hang.
 
 By default 12 images, evenly spaced through the sorted list, are used
 (`H17_SAMPLE_LIMIT`, `0` = all).

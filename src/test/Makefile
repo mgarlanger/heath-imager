@@ -6,6 +6,8 @@
 #                                    also run the sample-image tests
 #   make -C src/test check SAMPLES=... SAMPLE_LIMIT=0
 #                                    use every sample image (slow)
+#   make -C src/test check SAMPLES=... SAMPLE_TIMEOUT=60
+#                                    seconds per image before it is killed as hung (0 = none)
 #
 # The tests only link h17disk.a and the hardware-free objects of fc5025lib.a,
 # so libusb, GTK and the FC5025 are not needed.
@@ -31,6 +33,7 @@ OBJS       = $(addprefix $(OUTPUT_DIR), $(SRCS:.cpp=.o))
 DEPS       = $(OBJS:.o=.d)
 
 SAMPLE_LIMIT ?= 12
+SAMPLE_TIMEOUT ?= 30
 
 dummy_build_folder := $(shell mkdir -p $(OUTPUT_DIR))
 
@@ -51,7 +54,7 @@ $(OUTPUT_DIR)%.o: %.cpp
 	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -c $< -o $@
 
 check: $(TEST_PROG)
-	H17_SAMPLES="$(SAMPLES)" H17_SAMPLE_LIMIT="$(SAMPLE_LIMIT)" $(TEST_PROG) $(TESTS)
+	H17_SAMPLES="$(SAMPLES)" H17_SAMPLE_LIMIT="$(SAMPLE_LIMIT)" H17_SAMPLE_TIMEOUT="$(SAMPLE_TIMEOUT)" $(TEST_PROG) $(TESTS)
 
 clean:
 	rm -f $(OBJS) $(DEPS) $(TEST_PROG)

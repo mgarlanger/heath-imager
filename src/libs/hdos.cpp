@@ -8,6 +8,7 @@
 #include "h17block.h"
 
 #include "sector.h"
+#include "disk_util.h"
 #include <stdio.h>
 
 #define SUMMARY 1
@@ -38,6 +39,7 @@ HDOS::HDOS(H17Disk* diskImage): diskImage_m(diskImage)
     tracks_m = diskFormat->getTracks();
 
     // loadDiskInfo() validates spg and volSize, so the division below is safe
+    // and numClusters_m fits in RGT and GRT
     if (!loadDiskInfo())
     {
         printf("Unable to load disk info\n");
@@ -155,6 +157,13 @@ HDOS::loadDiskInfo(H17DataBlock *diskData,
     if ((diskInfo.volSize != 400) && (diskInfo.volSize != 800) && (diskInfo.volSize != 1600))
     {
         printf("Wrong volSize: %d\n", diskInfo.volSize);
+        return false;
+    }
+
+    // RGT and GRT hold one byte per cluster in a single 256-byte sector
+    if (diskInfo.volSize / diskInfo.spg > 256)
+    {
+        printf("Too many clusters: volSize: %d  spg: %d\n", diskInfo.volSize, diskInfo.spg);
         return false;
     }
 
@@ -367,12 +376,23 @@ HDOS::getFreeSpace()
     uint16_t space = 0;
 
     // Free chain starts with 0
-    uint8_t cluster = GRT[0];
+    uint8_t  cluster = GRT[0];
+    uint16_t count   = 0;
 
-    while(cluster)
+    // a valid chain visits each cluster at most once; a longer one is a loop
+    while (cluster && (count++ < numClusters_m))
     {
         space += diskInfo_m.spg;
         cluster = GRT[cluster];
+    }
+
+    if (cluster)
+    {
+        printf("Bad free chain - loops or exceeds %d clusters\n", numClusters_m);
+        if (indexFile_m)
+        {
+            fprintf(indexFile_m, "Bad free chain - loops or exceeds %d clusters\n", numClusters_m);
+        }
     }
 
     return space;
@@ -444,15 +464,39 @@ HDOS::getSector(uint16_t sectorNum)
 
 
 void
-HDOS::printDirectory(uint16_t clusterNumber)
+HDOS::printDirectory(uint16_t clusterNumber,
+                     uint16_t depth)
 {
     uint8_t cluster[512];
 
-    Sector *sector = getSector(clusterNumber);;
-    Sector *sector2 = getSector(clusterNumber + 1);;
+    // each directory block is two sectors, so a valid chain can't be longer
+    // than this; a longer one is a loop
+    if ((clusterNumber + 1 >= diskInfo_m.volSize) || (depth > diskInfo_m.volSize / 2))
+    {
+        printf("Invalid directory block: %d\n", clusterNumber);
+        if (indexFile_m)
+        {
+            fprintf(indexFile_m, "Invalid directory block: %d\n", clusterNumber);
+        }
+        return;
+    }
 
-    uint8_t *data = sector->getSectorData();
-    uint8_t *data2 = sector2->getSectorData();
+    Sector *sector = getSector(clusterNumber);
+    Sector *sector2 = getSector(clusterNumber + 1);
+
+    uint8_t *data = sector ? sector->getSectorData() : nullptr;
+    uint8_t *data2 = sector2 ? sector2->getSectorData() : nullptr;
+
+    if (!data || !data2)
+    {
+        printf("Directory sector missing: %d\n", data ? clusterNumber + 1 : clusterNumber);
+        if (indexFile_m)
+        {
+            fprintf(indexFile_m, "Directory sector missing: %d\n",
+                    data ? clusterNumber + 1 : clusterNumber);
+        }
+        return;
+    }
 
     for (int i = 0; i < 256; i++)
     {
@@ -491,7 +535,7 @@ HDOS::printDirectory(uint16_t clusterNumber)
 
     if (!endOfDirectory && nextBlockNumber)
     {
-        printDirectory(nextBlockNumber);
+        printDirectory(nextBlockNumber, depth + 1);
     }
 
 #else
@@ -519,7 +563,7 @@ HDOS::printDirectory(uint16_t clusterNumber)
     printf("   Next cluster block number: %d\n", nextBlockNumber);
     if (nextBlockNumber)
     {
-        printDirectory(nextBlockNumber);
+        printDirectory(nextBlockNumber, depth + 1);
     }
     else
     {
@@ -771,18 +815,17 @@ HDOS::saveSector(FILE     *file,
                  uint16_t  sectorNum)
 {
     Sector  *sector = getSector(sectorNum);
+    uint8_t *data   = sector ? sector->getSectorData() : nullptr;
 
-    if (!sector)
-    {
-        printf("Sector not found\n");
-        return 0;
-    }
-
-    uint8_t *data   = sector->getSectorData();
     if (!data)
     {
-        printf("Data not found\n");
-        return 0;
+        // keep the rest of the file at the right offset, and count it as bad
+        printf("Sector not found: %d\n", sectorNum);
+
+        static const uint8_t blank[256] = { 0 };
+        fwrite(blank, sizeof(blank), 1, file);
+
+        return Err_ReadError;
     }
 
     uint8_t  error  = sector->getErrorCode();

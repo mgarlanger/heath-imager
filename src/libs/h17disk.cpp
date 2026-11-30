@@ -829,16 +829,18 @@ H17Disk::loadBlock(unsigned char buf[],
     {
         uint8_t blockId = block->getBlockId();
 
+        length = block->getBlockSize();
+
         if (blocks_m[blockId])
         {
             // a label block already specified.
             //
             printf("Duplicate block: %d\n", blockId);
+            delete block;
         }
         else
         {
             blocks_m[blockId] = block;
-            length = block->getBlockSize();
         }
     }
     else
@@ -1107,7 +1109,7 @@ H17Disk::validateDataBlock(unsigned char buf[],
 {
     printf("Data Block:\n");
     unsigned int pos = 0;
-    unsigned int length;
+    unsigned int length = 0;
 
     unsigned char tracks = 0;
 
@@ -1115,7 +1117,10 @@ H17Disk::validateDataBlock(unsigned char buf[],
     {
         if (buf[pos++] == TrackDataId)
         {
-            validateTrackBlock(&buf[pos], size - pos, length);
+            if (!validateTrackBlock(&buf[pos], size - pos, length))
+            {
+                return false;
+            }
             tracks++;
         }
         else
@@ -1145,6 +1150,7 @@ H17Disk::validateTrackBlock(unsigned char buf[],
                             unsigned int &length)
 {
     printf("  Track Sub-Block:\n");
+    length = 0;
     if (size <  4)
     {
         printf("Insufficient space for track sub-block\n");
@@ -1155,7 +1161,7 @@ H17Disk::validateTrackBlock(unsigned char buf[],
     curTrack_m = buf[1];
     unsigned int blockLength = (buf[2] << 8) | (buf[3]);
     unsigned int pos = 4;
-    unsigned int len;
+    unsigned int len = 0;
     printf("     Length: %d\n", blockLength);
     if (size < (blockLength + 4))
     {
@@ -1167,7 +1173,10 @@ H17Disk::validateTrackBlock(unsigned char buf[],
     {
         if (buf[pos++] == SectorDataId)
         {
-            validateSectorBlock(&buf[pos], size - pos, len);
+            if (!validateSectorBlock(&buf[pos], length - pos, len))
+            {
+                return false;
+            }
         }
         else
         {
@@ -1195,6 +1204,7 @@ H17Disk::validateSectorBlock(unsigned char buf[],
                              unsigned int &length)
 {
     printf("    Sector Sub-Block:\n");
+    length = 0;
     if (size <  4)
     {
         printf("Insufficient space for sector sub-block\n");
@@ -1212,6 +1222,12 @@ H17Disk::validateSectorBlock(unsigned char buf[],
 
     unsigned int blockLength = (buf[2] << 8) | (buf[3]);
     printf("        Length: %d\n", blockLength);
+
+    if (blockLength + 4 > size)
+    {
+        printf("Sector length exceeds sub-block size: %d\n", size);
+        return false;
+    }
 
     if (buf[1] != 0)
     {
@@ -1372,14 +1388,17 @@ H17Disk::validateRawDataBlock(unsigned char buf[], unsigned int size)
 {
     printf("Raw Data Block:\n");
     unsigned int pos = 0;
-    unsigned int length;
+    unsigned int length = 0;
     unsigned char tracks = 0;
 
     while ( pos < size )
     {
         if (buf[pos++] == RawTrackDataId)
         {
-            validateRawTrackBlock(&buf[pos], size - pos, length);
+            if (!validateRawTrackBlock(&buf[pos], size - pos, length))
+            {
+                return false;
+            }
             tracks++;
         }
         else
@@ -1410,6 +1429,7 @@ H17Disk::validateRawTrackBlock(unsigned char  buf[],
                                unsigned int  &length)
 {
     printf("  Raw Track Sub-Block:\n");
+    length = 0;
     if (size <  6)
     {
         printf("Insufficient space for raw track sub-block\n");
@@ -1417,7 +1437,7 @@ H17Disk::validateRawTrackBlock(unsigned char  buf[],
     }
     unsigned int blockLength = (buf[2] << 24) | (buf[3] << 16) | (buf[4] << 8) | buf[5];
     unsigned int pos = 6;
-    unsigned int len;
+    unsigned int len = 0;
 
     printf("    Side:   %d\n", buf[0]);
     printf("    Track:  %d\n", buf[1]);
@@ -1435,7 +1455,7 @@ H17Disk::validateRawTrackBlock(unsigned char  buf[],
     {
         if (buf[pos++] == RawSectorDataId)
         {
-            if (!validateRawSectorBlock(&buf[pos], size - pos, len))
+            if (!validateRawSectorBlock(&buf[pos], length - pos, len))
             {
                 return false;
             }
@@ -1482,6 +1502,7 @@ H17Disk::validateRawSectorBlock(unsigned char  buf[],
                                 unsigned int  &length)
 {
     printf("   Raw Sector Sub-Block:\n");
+    length = 0;
     if (size <  3)
     {
         printf("Insufficient space for sector sub-block\n");

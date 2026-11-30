@@ -158,6 +158,23 @@ TEST(sector_sync_needs_preceding_zero_byte)
     CHECK(decode(s, out) != No_Error);
 }
 
+TEST(sector_sync_after_data_keeps_checksum)
+{
+    // regression: a sync pattern in the byte right after the data checksum
+    // was treated as the next header sync, and zeroing the gap byte before
+    // it overwrote the checksum
+    for (unsigned offset = 0; offset < 8; offset++)
+    {
+        SyntheticSector s = makeSector(4, 6, offset);
+        s.bitOffset = offset;
+        s.suffix    = { PrefixSyncChar_c };
+
+        uint8_t out[HeathSectorBytes_c];
+        int     err = decode(s, out);
+        CHECK_MSG(err == No_Error, "offset " << offset << " err " << err);
+    }
+}
+
 TEST(sector_varied_gaps)
 {
     // processSector() only accepts a header sync in output bytes 5..56
