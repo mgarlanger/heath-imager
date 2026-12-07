@@ -145,6 +145,13 @@ Decode::decodeFM(uint8_t      *decoded,
 
 //!  decodeFM_new()
 //!
+//!  Bit-serial FM decode: waits for a clock (1) cell, takes the next cell as
+//!  data, and repeats. A 0 where a clock is expected is skipped, which lets it
+//!  realign after an extra cell, but a missing clock or a dropped cell costs
+//!  one data bit, shifting the rest of the output. decodeFM() instead keeps
+//!  the byte alignment and gets at most that one bit wrong. Not used yet; see
+//!  test_decode.cpp for the side-by-side behaviour.
+//!
 //!  @param decode        pointer to processed buffer
 //!  @param fmEncoded     pointer to raw buffer
 //!  @param count         number of bytes in the final processed file
@@ -197,6 +204,9 @@ Decode::decodeFM_new(uint8_t      *decoded,
                 decodedValue |= val;
                 bitsDecoded++;
 
+                // every data bit is followed by a clock
+                state = waitingForClock;
+
                 if (bitsDecoded == 8)
                 {
                     if (bytesWritten < outputSize)
@@ -218,8 +228,7 @@ Decode::decodeFM_new(uint8_t      *decoded,
 
     if (bitsDecoded)
     {
-        // bits remaining
-        printf("Extra bits: %d\n", bitsDecoded);
+        // bits remaining; skipped clocks leave the read a few bits short
         decodedValue <<= (8 - bitsDecoded);
         if (bytesWritten < outputSize)
         {
@@ -235,9 +244,9 @@ Decode::decodeFM_new(uint8_t      *decoded,
         // no extra bits
     }
 
-    if (errorMissingClock) {
-        printf("Missing clocks: %d\n", errorMissingClock);
-    }
+    // missing clocks are normal at the start and end of a read, so they are
+    // not reported
+    (void) errorMissingClock;
 
 
     return 0;

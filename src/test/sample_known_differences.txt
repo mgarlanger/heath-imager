@@ -123,3 +123,13 @@ samples_replay_matches_capture CPM_BIOS80_SOURCE.h17disk 1
 
 # truncated capture (14KB); loadFile correctly refuses it
 samples_resave_is_identical CPM_BIOS80_SOURCE.h17disk 1
+
+# ---- samples_robust_keeps_good_reads ----
+
+# truncated capture (14KB); loadFile correctly refuses it
+samples_robust_keeps_good_reads CPM_BIOS80_SOURCE.h17disk 1
+
+# ---- samples_reprocess_only_improves ----
+
+# truncated capture (14KB); loadFile correctly refuses it
+samples_reprocess_only_improves CPM_BIOS80_SOURCE.h17disk 1

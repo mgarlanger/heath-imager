@@ -182,7 +182,8 @@ sampleImages(int limit)
 // ---------------------------------------------------------------------------
 
 std::vector<uint8_t>
-fmEncodeBits(const std::vector<bool> &bits, size_t rawBytes, bool oddPhase)
+fmEncodeBits(const std::vector<bool> &bits, size_t rawBytes, bool oddPhase,
+             int extraBeforeData, int extraBeforeClock)
 {
     std::vector<uint8_t> raw(rawBytes, 0);
     size_t               cell = 0;
@@ -205,10 +206,18 @@ fmEncodeBits(const std::vector<bool> &bits, size_t rawBytes, bool oddPhase)
         put(false);
     }
 
-    for (bool b : bits)
+    for (size_t i = 0; i < bits.size(); i++)
     {
-        put(true);  // clock
-        put(b);     // data
+        if ((int) i == extraBeforeClock)
+        {
+            put(false);
+        }
+        put(true);      // clock
+        if ((int) i == extraBeforeData)
+        {
+            put(false);
+        }
+        put(bits[i]);   // data
     }
 
     // pad with encoded zeros (clock only)
@@ -245,10 +254,12 @@ encodeRawSector(const SyntheticSector &s)
     bytes.push_back(hcs);
 
     bytes.insert(bytes.end(), s.headerGap, 0x00);
+    bytes.insert(bytes.end(), s.lateDataPrefix.begin(), s.lateDataPrefix.end());
 
     // data
     uint8_t dcs = 0;
     bytes.push_back(s.omitDataSync ? 0x00 : PrefixSyncChar_c);
+    const int dataBit = s.bitOffset + bytes.size() * 8;    // first data bit, in the bit stream
     for (int i = 0; i < 256; i++)
     {
         bytes.push_back(s.data[i]);
@@ -272,7 +283,9 @@ encodeRawSector(const SyntheticSector &s)
         }
     }
 
-    return fmEncodeBits(bits, HeathSectorRawBytes_c, s.oddPhase);
+    return fmEncodeBits(bits, HeathSectorRawBytes_c, s.oddPhase,
+                        (s.extraCellBeforeDataCell < 0) ? -1 : dataBit + s.extraCellBeforeDataCell,
+                        (s.extraCellBeforeClockCell < 0) ? -1 : dataBit + s.extraCellBeforeClockCell);
 }
 
 

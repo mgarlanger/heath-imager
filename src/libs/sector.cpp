@@ -140,6 +140,34 @@ Sector::getErrorCode()
     return error_m;
 }
 
+
+//! replace the stored sector
+//!
+//! @param error    error code for the new contents
+//! @param buf      new contents (copied), or nullptr for none
+//! @param bufSize  bytes in buf
+//!
+void
+Sector::replaceData(uint8_t        error,
+                    const uint8_t *buf,
+                    uint16_t       bufSize)
+{
+    if (buf_m)
+    {
+        delete[] buf_m;
+        buf_m = nullptr;
+    }
+    bufSize_m = 0;
+    error_m   = error;
+
+    if (buf && (bufSize > 0))
+    {
+        buf_m = (uint8_t *) new char[bufSize];
+        memcpy(buf_m, buf, bufSize);
+        bufSize_m = bufSize;
+    }
+}
+
 uint16_t
 Sector::getSectorHeaderOffset()
 {

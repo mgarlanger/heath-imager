@@ -44,6 +44,12 @@ public:
     size_t  getSectorCount() const          { return sectors_m.size(); }
     Sector *getSectorAt(size_t index) const { return (index < sectors_m.size()) ? sectors_m[index] : nullptr; }
 
+    //! sector stored under this physical sector number, whatever its contents
+    Sector *getStoredSector(uint8_t sectorNum) const;
+
+    //! bytes this track takes in the file, header included
+    uint32_t getBlockSize() const;
+
     uint8_t getErrorCount();
 
     bool dump(int level);

@@ -41,6 +41,9 @@ public:
     uint8_t *getSectorData();
     uint8_t  getErrorCode();
 
+    //! replace the stored sector (e.g. after decoding a raw read again)
+    void     replaceData(uint8_t error, const uint8_t *buf, uint16_t bufSize);
+
     //! physical sector number this block was stored under
     uint8_t        getStoredSectorNum() const { return sector_m; }
     const uint8_t *getBuf() const             { return buf_m; }

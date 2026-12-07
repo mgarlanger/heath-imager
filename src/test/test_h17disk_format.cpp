@@ -51,6 +51,11 @@ struct WriteOptions
     int     retries = 2;
     //! sector (side 0, track 2, sector 5) never reads, as with an FC5025 read error
     bool    readError = true;
+    //! sector (side 0, track 3, sector 7): every read has a late data block, which
+    //! only decodeHeathHardSectorRobust() decodes; stored with the standard error
+    bool    lateData = false;
+    //! sector (side 0, track 4, sector 2): every read has a bad data checksum
+    bool    badForever = false;
 };
 
 //! write an image the way heathimager.cpp does, returning the path
@@ -88,20 +93,32 @@ writeImage(const TempDir &dir, const std::string &name, const WriteOptions &opt)
                     continue;
                 }
 
+                bool isLate = opt.lateData && side == 0 && track == 3 && sector == 7;
+                bool isBad  = opt.badForever && side == 0 && track == 4 && sector == 2;
                 int attempts = (side == 0 && track == 1 && sector == 3) ? opt.retries + 1 : 1;
+                if (isLate || isBad)
+                {
+                    attempts = 3;
+                }
                 uint8_t out[HeathSectorBytes_c];
                 int     err = No_Error;
 
                 for (int a = 0; a < attempts; a++)
                 {
                     SyntheticSector s = patternSector(opt.sides, side, track, sector);
-                    s.corruptDataChecksum = (a < attempts - 1);
+                    s.corruptDataChecksum = isBad || (!isLate && (a < attempts - 1));
+                    if (isLate)
+                    {
+                        // a stale sync and junk ahead of the real data block
+                        s.lateDataPrefix = { PrefixSyncChar_c, 0x55, 0x12, 0x9a, 0x33, 0x47,
+                                             0xc1, 0x08, 0x6e, 0x21, 0x00, 0x00 };
+                    }
 
                     std::vector<uint8_t> raw = encodeRawSector(s);
                     image.addRawSector(sector, raw.data(), raw.size());
                     err = decodeHeathHardSector(raw.data(), out, opt.sides, side, track, sector);
                 }
-                CHECK_EQ(err, No_Error);
+                CHECK_EQ(err == No_Error, !isLate && !isBad);
                 image.addSector(sector, err, out, sizeof(out));
             }
             image.endTrack();
@@ -246,6 +263,102 @@ TEST(format_save_reload_is_identical)
     REQUIRE(image.saveFile(copy.c_str()));
 
     CHECK(readFile(path) == readFile(copy));
+}
+
+TEST(reprocess_recovers_only_bad_sectors)
+{
+    TempDir      dir;
+    WriteOptions opt;
+    opt.lateData   = true;
+    opt.badForever = true;
+    std::string  path = writeImage(dir, "bad.h17disk", opt);
+
+    H17Disk image;
+    REQUIRE(image.loadFile(path.c_str()));
+    auto *data = (H17DataBlock *) image.getH17Block(H17Disk::DataBlock_c);
+    REQUIRE(data);
+
+    Sector *late = data->getTrack(0, 3)->getStoredSector(7);
+    Sector *bad  = data->getTrack(0, 4)->getStoredSector(2);
+    REQUIRE(late && bad);
+    CHECK(late->getErrorCode() != No_Error);
+    CHECK_EQ(bad->getErrorCode(), Err_InvalidDataChecksum);
+
+    // every other sector before reprocessing, to check nothing else changes
+    std::vector<std::vector<uint8_t>> before;
+    for (uint8_t track = 0; track < 40; track++)
+    {
+        for (uint8_t sector = 0; sector < 10; sector++)
+        {
+            Sector *sec = data->getTrack(0, track)->getStoredSector(sector);
+            before.emplace_back(sec->getBuf(), sec->getBuf() + sec->getBufSize());
+            before.back().push_back(sec->getErrorCode());
+        }
+    }
+
+    CHECK_EQ(image.reprocessFile(false), 1);
+
+    CHECK_EQ(late->getErrorCode(), No_Error);
+    CHECK_EQ(late->getBufSize(), HeathSectorBytes_c);
+    const uint8_t *d = late->getSectorData();
+    bool same = true;
+    for (int i = 0; i < 256; i++)
+    {
+        same &= (d[i] == patternByte(0, 3, 7, i));
+    }
+    CHECK(same);
+
+    CHECK_EQ(bad->getErrorCode(), Err_InvalidDataChecksum);
+    CHECK_EQ(data->getTrack(0, 2)->getStoredSector(5)->getErrorCode(), Err_ReadError);
+
+    size_t idx = 0;
+    for (uint8_t track = 0; track < 40; track++)
+    {
+        for (uint8_t sector = 0; sector < 10; sector++, idx++)
+        {
+            if (track == 3 && sector == 7)
+            {
+                continue;
+            }
+            Sector *sec = data->getTrack(0, track)->getStoredSector(sector);
+            std::vector<uint8_t> now(sec->getBuf(), sec->getBuf() + sec->getBufSize());
+            now.push_back(sec->getErrorCode());
+            CHECK_MSG(now == before[idx], "track " << (int) track << " sector " << (int) sector);
+        }
+    }
+
+    // saved and loaded again, the recovered sector stays good
+    std::string saved = dir.file("fixed.h17disk");
+    REQUIRE(image.saveFile(saved.c_str()));
+
+    H17Disk again;
+    REQUIRE(again.loadFile(saved.c_str()));
+    auto *data2 = (H17DataBlock *) again.getH17Block(H17Disk::DataBlock_c);
+    REQUIRE(data2);
+    CHECK_EQ(data2->getTrack(0, 3)->getStoredSector(7)->getErrorCode(), No_Error);
+    CHECK_EQ(data2->getErrorCount(), 2);    // the read error and the bad checksum
+    CHECK_EQ(again.reprocessFile(false), 0);
+}
+
+TEST(reprocess_leaves_good_image_unchanged)
+{
+    TempDir      dir;
+    WriteOptions opt;
+    std::string  path = writeImage(dir, "good.h17disk", opt);
+
+    H17Disk image;
+    REQUIRE(image.loadFile(path.c_str()));
+    CHECK_EQ(image.reprocessFile(false), 0);
+
+    std::string saved = dir.file("same.h17disk");
+    REQUIRE(image.saveFile(saved.c_str()));
+    CHECK(readFile(path) == readFile(saved));
+}
+
+TEST(reprocess_needs_raw_data)
+{
+    H17Disk image;
+    CHECK_EQ(image.reprocessFile(false), -1);
 }
 
 TEST(format_will_not_overwrite)

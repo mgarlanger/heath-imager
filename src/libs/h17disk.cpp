@@ -7,6 +7,8 @@
 #include "disk_util.h"
 #include "h17block.h"
 #include "decode.h"
+#include "heath_hs_decode.h"
+#include "track.h"
 #include "sector.h"
 #include "raw_sector.h"
 #include "raw_track.h"
@@ -241,17 +243,75 @@ H17Disk::loadFile(const char *name)
 
 //! reprocess file
 //!
-//! \todo
-//!  For all sectors with an error
-//!    1) pick processed raw block with highest error number (lowest type of error).
-//!    2) process header and data portions separately
+//! Decodes the stored raw reads again for every sector the data block holds
+//! with an error, using decodeHeathHardSectorRobust(). The first raw read that
+//! decodes replaces the stored sector. Sectors already good, and sectors no
+//! raw read recovers, are left as they are, so this never makes an image worse.
 //!
-//! @return success
-bool
-H17Disk::reprocessFile()
+//! @param verbose  print each recovered sector
+//!
+//! @return number of sectors recovered, or -1 if the image has no disk format,
+//!         data or raw data block
+//!
+int
+H17Disk::reprocessFile(bool verbose)
 {
+    auto *format  = (H17DiskFormatBlock *) getH17Block(DiskFormatBlock_c);
+    auto *data    = (H17DataBlock *)       getH17Block(DataBlock_c);
+    auto *rawData = (H17RawDataBlock *)    getH17Block(RawDataBlock_c);
 
-    return true;
+    if (!format || !data || !rawData)
+    {
+        printf("reprocess: image needs disk format, data and raw data blocks\n");
+        return -1;
+    }
+
+    const uint8_t sides     = format->getSides();
+    int           recovered = 0;
+
+    for (size_t t = 0; t < rawData->getTrackCount(); t++)
+    {
+        RawTrack *rawTrack = rawData->getRawTrack(t);
+        uint8_t   side     = rawTrack->getSideNumber();
+        uint8_t   track    = rawTrack->getTrackNumber();
+        Track    *dataTrack = data->getTrack(side, track);
+
+        if (!dataTrack)
+        {
+            continue;
+        }
+
+        // raw reads are stored in read order, retries of a sector together;
+        // the first one that decodes wins
+        for (size_t i = 0; i < rawTrack->getSectorCount(); i++)
+        {
+            RawSector *raw    = rawTrack->getSector(i);
+            Sector    *stored = dataTrack->getStoredSector(raw->getSectorNum());
+
+            if (!stored || (stored->getErrorCode() == No_Error) ||
+                (raw->getBufSize() < HeathSectorRawBytes_c))
+            {
+                continue;
+            }
+
+            uint8_t           out[HeathSectorBytes_c];
+            HeathDecodeMethod method;
+
+            if (decodeHeathHardSectorRobust(raw->getBuf(), out, sides, side, track,
+                                            raw->getSectorNum(), &method) == No_Error)
+            {
+                if (verbose)
+                {
+                    printf("reprocess: side %d track %d sector %d recovered (was error %d, method %d)\n",
+                           side, track, raw->getSectorNum(), stored->getErrorCode(), method);
+                }
+                stored->replaceData(No_Error, out, sizeof(out));
+                recovered++;
+            }
+        }
+    }
+
+    return recovered;
 }
 
 

@@ -349,8 +349,11 @@ HeathHSDisk::readSector(uint8_t *buffer,
     //printf("bit timing: %d\n", bitcellTiming_m);
 
     status = FC5025::inst()->readHardSectorSector(raw, sectorRawBytes_c, side, track, sector, bitcellTiming_m);
-    if (status) {
-       printf("%s - readSector failed: %d\n", __FUNCTION__, status);
+    if (status)
+    {
+        // raw is only partly filled, so there is nothing to store or decode
+        printf("%s - readSector failed: %d\n", __FUNCTION__, status);
+        return Err_ReadError;
     }
 
     // printf("%s - xfer success\n", __FUNCTION__);
@@ -360,7 +363,14 @@ HeathHSDisk::readSector(uint8_t *buffer,
         memcpy(rawBuffer, raw, sectorRawBytes_c);
     }
 
-    status = decodeHeathHardSector(raw, out, maxSide_m, side, track, sector);
+    // falls back to slower decodes only when the data block fails
+    HeathDecodeMethod method;
+    status = decodeHeathHardSectorRobust(raw, out, maxSide_m, side, track, sector, &method);
+    if ((status == No_Error) && (method != HeathDecode_Standard))
+    {
+        printf("%s - side: %d t: %d sect: %d recovered by fallback decode %d\n", __FUNCTION__, side,
+            track, sector, method);
+    }
 
     if (status == Err_InvalidClocksBits)
     {
