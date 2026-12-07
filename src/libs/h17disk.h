@@ -76,7 +76,7 @@ public:
     virtual bool analyze();
     virtual bool decodeFile(const char *name, bool summary = false);
     virtual bool dumpFileInfo(const char *name, int level);
-    virtual bool reprocessFile();
+    virtual int  reprocessFile(bool verbose = true);
 
     virtual bool dumpBuffer(unsigned char buf[], unsigned int size, int level);
     virtual bool dumpBlock(unsigned char buf[], unsigned int size, unsigned int &length, int level);

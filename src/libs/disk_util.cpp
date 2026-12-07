@@ -406,7 +406,7 @@ processSector(uint8_t  *buffer,
     //printf("Header: 0x%02x 0x%02x 0x%02x 0x%02x 0x%02x 0x%02x\n", buffer[pos], buffer[pos+1], buffer[pos+2], buffer[pos+3], buffer[pos+4], buffer[pos+5]);
     //checkSum = 0;
     checkSum = updateChecksum(       0, volumeRead);  // Volume Number
-    checkSum = updateChecksum(checkSum, trackRead);   // track Number
+    checkSum = updateChecksum(checkSum, trackRead);   // Track Number
 
     // TODO update to handle track numbers of double-sided 80-track
     // Disks, track number appears to be in b7-b1, side is in b0

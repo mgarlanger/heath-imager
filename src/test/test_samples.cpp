@@ -15,9 +15,15 @@
 #include "test_util.h"
 
 #include "cpm.h"
+#include "disk_util.h"
 #include "h17block.h"
 #include "h17disk.h"
 #include "hdos.h"
+#include "heath_hs_decode.h"
+#include "raw_sector.h"
+#include "raw_track.h"
+#include "sector.h"
+#include "track.h"
 
 #include <cstdio>
 #include <cstring>
@@ -412,6 +418,169 @@ TEST(samples_replay_matches_capture)
     });
 }
 
+
+TEST(samples_robust_keeps_good_reads)
+{
+    // decodeHeathHardSectorRobust() must give exactly the standard result
+    // for every raw read the standard decode already gets right
+    forEachSample("samples_robust_keeps_good_reads",
+                  [](const TempDir &tmp, const std::string &img, std::string &detail)
+    {
+        std::string copy = copyToTemp(tmp, img);
+        REQUIRE(!copy.empty());
+
+        H17Disk image;
+        if (!image.loadFile(copy.c_str()))
+        {
+            detail = "loadFile failed";
+            return 1;
+        }
+
+        auto *format = (H17DiskFormatBlock *) image.getH17Block(H17Disk::DiskFormatBlock_c);
+        auto *rawBlk = (H17RawDataBlock *) image.getH17Block(H17Disk::RawDataBlock_c);
+        if (!format || !rawBlk)
+        {
+            return -1;
+        }
+
+        int                diffs = 0;
+        std::ostringstream os;
+        for (size_t t = 0; t < rawBlk->getTrackCount(); t++)
+        {
+            RawTrack *rt = rawBlk->getRawTrack(t);
+            for (size_t i = 0; i < rt->getSectorCount(); i++)
+            {
+                RawSector *rs = rt->getSector(i);
+                if (rs->getBufSize() < HeathSectorRawBytes_c)
+                {
+                    continue;
+                }
+
+                uint8_t           standard[HeathSectorBytes_c], robust[HeathSectorBytes_c];
+                HeathDecodeMethod how;
+                int               e1 = decodeHeathHardSector(rs->getBuf(), standard, format->getSides(),
+                                                             rt->getSideNumber(), rt->getTrackNumber(),
+                                                             rs->getSectorNum());
+                if (e1 != No_Error)
+                {
+                    continue;
+                }
+                int e2 = decodeHeathHardSectorRobust(rs->getBuf(), robust, format->getSides(),
+                                                     rt->getSideNumber(), rt->getTrackNumber(),
+                                                     rs->getSectorNum(), &how);
+                if ((e2 != No_Error) || (how != HeathDecode_Standard) ||
+                    memcmp(standard, robust, HeathSectorBytes_c))
+                {
+                    if (diffs++ < 4)
+                    {
+                        os << "[s" << (int) rt->getSideNumber() << " t" << (int) rt->getTrackNumber()
+                           << " #" << (int) rs->getSectorNum() << "] ";
+                    }
+                }
+            }
+        }
+        detail = os.str();
+        return diffs;
+    });
+}
+
+
+TEST(samples_reprocess_only_improves)
+{
+    // reprocessFile() may only turn bad stored sectors into good ones; every
+    // other sector stays byte for byte the same, and the result saves and loads
+    forEachSample("samples_reprocess_only_improves",
+                  [](const TempDir &tmp, const std::string &img, std::string &detail)
+    {
+        std::string copy  = copyToTemp(tmp, img);
+        std::string saved = tmp.file("reprocessed.h17disk");
+        REQUIRE(!copy.empty());
+
+        H17Disk image;
+        if (!image.loadFile(copy.c_str()))
+        {
+            detail = "loadFile failed";
+            return 1;
+        }
+        auto *data = (H17DataBlock *) image.getH17Block(H17Disk::DataBlock_c);
+        if (!data || !image.getH17Block(H17Disk::RawDataBlock_c))
+        {
+            return -1;
+        }
+
+        struct Before
+        {
+            Sector              *sector;
+            std::vector<uint8_t> buf;
+            uint8_t              error;
+        };
+        std::vector<Before> before;
+        for (uint8_t side = 0; side < 2; side++)
+        {
+            for (uint8_t track = 0; track < 80; track++)
+            {
+                Track *trk = data->getTrack(side, track);
+                for (size_t i = 0; trk && (i < trk->getSectorCount()); i++)
+                {
+                    Sector *sec = trk->getSectorAt(i);
+                    before.push_back({sec, std::vector<uint8_t>(sec->getBuf(), sec->getBuf() + sec->getBufSize()),
+                                      sec->getErrorCode()});
+                }
+            }
+        }
+        unsigned errorsBefore = data->getErrorCount();
+
+        int recovered = image.reprocessFile(false);
+        if (recovered < 0)
+        {
+            detail = "reprocessFile failed";
+            return 1;
+        }
+
+        int                errors  = 0;
+        int                changed = 0;
+        std::ostringstream os;
+        for (auto &b : before)
+        {
+            std::vector<uint8_t> now(b.sector->getBuf(), b.sector->getBuf() + b.sector->getBufSize());
+            if ((now == b.buf) && (b.sector->getErrorCode() == b.error))
+            {
+                continue;
+            }
+            changed++;
+            if ((b.error == No_Error) || (b.sector->getErrorCode() != No_Error))
+            {
+                errors++;
+                os << " sector " << (int) b.sector->getStoredSectorNum() << " changed from error "
+                   << (int) b.error << " to " << (int) b.sector->getErrorCode() << ";";
+            }
+        }
+        if (changed != recovered)
+        {
+            errors++;
+            os << " reported " << recovered << " recovered, " << changed << " changed;";
+        }
+
+        REQUIRE(image.saveFile(saved.c_str()));
+        H17Disk again;
+        auto   *data2 = again.loadFile(saved.c_str()) ? (H17DataBlock *) again.getH17Block(H17Disk::DataBlock_c)
+                                                      : nullptr;
+        if (!data2)
+        {
+            errors++;
+            os << " saved image does not load;";
+        }
+        else if (data2->getErrorCount() != errorsBefore - recovered)
+        {
+            errors++;
+            os << " saved image has " << data2->getErrorCount() << " errors, expected "
+               << errorsBefore - recovered << ";";
+        }
+
+        detail = os.str();
+        return errors;
+    });
+}
 
 TEST(samples_h8d_matches_stored)
 {

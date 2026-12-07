@@ -10,6 +10,8 @@
 #include "disk_util.h"
 #include "heath_hs_decode.h"
 
+#include <cstring>
+
 using namespace test;
 
 static SyntheticSector
@@ -262,4 +264,143 @@ TEST(sector_no_signal)
     uint8_t              out[HeathSectorBytes_c];
 
     CHECK(decodeHeathHardSector(raw.data(), out, 1, 0, 0, 0) != No_Error);
+}
+
+
+// ---------------------------------------------------------------------------
+// decodeHeathHardSectorRobust()
+// ---------------------------------------------------------------------------
+
+static int
+decodeRobust(const SyntheticSector &s, uint8_t *out, HeathDecodeMethod &how)
+{
+    std::vector<uint8_t> raw = encodeRawSector(s);
+
+    return decodeHeathHardSectorRobust(raw.data(), out, 1, 0, s.track, s.sector, &how);
+}
+
+//! the 256 data bytes after the first sync following the header, as
+//! Sector::getSectorDataOffset() finds them
+static bool
+storedDataMatches(const uint8_t *out, const SyntheticSector &s)
+{
+    int pos = 0;
+    while ((pos < HeathSectorBytes_c) && (out[pos] != PrefixSyncChar_c))
+    {
+        pos++;
+    }
+    pos += 5;
+    while ((pos < HeathSectorBytes_c) && (out[pos] != PrefixSyncChar_c))
+    {
+        pos++;
+    }
+    pos++;
+    return (pos + 256 <= HeathSectorBytes_c) && (memcmp(&out[pos], s.data, 256) == 0);
+}
+
+TEST(robust_matches_standard_on_good_sectors)
+{
+    // a sector the standard decode reads comes out byte for byte the same
+    for (unsigned offset = 0; offset < 8; offset++)
+    {
+        for (bool odd : { false, true })
+        {
+            SyntheticSector s = makeSector(12, 3, offset);
+            s.bitOffset = offset;
+            s.oddPhase  = odd;
+
+            uint8_t           standard[HeathSectorBytes_c], robust[HeathSectorBytes_c];
+            HeathDecodeMethod how;
+            CHECK_EQ(decode(s, standard), No_Error);
+            CHECK_EQ(decodeRobust(s, robust, how), No_Error);
+            CHECK_EQ(how, HeathDecode_Standard);
+            CHECK_MSG(memcmp(standard, robust, HeathSectorBytes_c) == 0, "offset " << offset << " odd " << odd);
+        }
+    }
+}
+
+TEST(robust_finds_late_data_block)
+{
+    // As on CPM_2.2.03-4: the sector was rewritten with its data block
+    // starting late, leaving the old data sync in front of junk. The real
+    // data follows a later sync with a zero byte ahead of it.
+    SyntheticSector s = makeSector(29, 2);
+    s.lateDataPrefix  = { PrefixSyncChar_c, 0x55, 0x12, 0x9a, 0x33, 0x47, 0xc1, 0x08, 0x6e, 0x21, 0x00, 0x00 };
+
+    uint8_t           out[HeathSectorBytes_c];
+    HeathDecodeMethod how;
+    CHECK_EQ(decode(s, out), Err_InvalidDataChecksum);
+    CHECK_EQ(decodeRobust(s, out, how), No_Error);
+    CHECK_EQ(how, HeathDecode_LaterDataSync);
+    CHECK(storedDataMatches(out, s));
+}
+
+TEST(robust_later_sync_needs_zero_byte_ahead)
+{
+    // a later sync without a zero byte ahead of it is not a data sync
+    SyntheticSector s = makeSector(29, 2);
+    s.lateDataPrefix  = { PrefixSyncChar_c, 0x55, 0x12, 0x9a, 0x33, 0x47, 0xc1, 0x08, 0x6e, 0x21, 0x00, 0x44 };
+
+    uint8_t           out[HeathSectorBytes_c];
+    HeathDecodeMethod how;
+    CHECK(decodeRobust(s, out, how) != No_Error);
+}
+
+TEST(robust_repairs_bit_at_phase_slip)
+{
+    // As on CPM_2.2.03-4 track 40: with the cells read data-first, a
+    // spurious 0 cell just before a 1 data cell turns that bit into 0 and
+    // flips the cell phase for the rest of the block. Only that one bit is
+    // wrong, and it sits at the slip.
+    SyntheticSector s = makeSector(40, 7);
+    s.data[100]                 = 0x02;           // bit 1 set, bits 0 and 2 clear
+    s.oddPhase                  = true;
+    s.extraCellBeforeDataCell   = 100 * 8 + 1;
+
+    uint8_t           out[HeathSectorBytes_c];
+    HeathDecodeMethod how;
+    CHECK_EQ(decode(s, out), Err_InvalidDataChecksum);
+    CHECK_EQ(decodeRobust(s, out, how), No_Error);
+    CHECK_EQ(how, HeathDecode_SlipRepair);
+    CHECK(storedDataMatches(out, s));
+}
+
+TEST(robust_bit_serial_handles_extra_cell)
+{
+    // a spurious 0 cell before a clock adds a bit to the fixed-pair decode,
+    // shifting the rest of the block; the bit-serial decode skips it
+    SyntheticSector s = makeSector(5, 8);
+    s.extraCellBeforeClockCell = 100 * 8 + 3;
+
+    uint8_t           out[HeathSectorBytes_c];
+    HeathDecodeMethod how;
+    CHECK_EQ(decode(s, out), Err_InvalidDataChecksum);
+    CHECK_EQ(decodeRobust(s, out, how), No_Error);
+    CHECK_EQ(how, HeathDecode_BitSerial);
+    CHECK(storedDataMatches(out, s));
+}
+
+TEST(robust_leaves_header_errors_alone)
+{
+    // a bad header means this isn't the sector asked for; nothing to repair
+    SyntheticSector s = makeSector(7, 0);
+    uint8_t         standard[HeathSectorBytes_c], robust[HeathSectorBytes_c];
+
+    std::vector<uint8_t> raw = encodeRawSector(s);
+    HeathDecodeMethod    how;
+    CHECK_EQ(decodeHeathHardSector(raw.data(), standard, 1, 0, 8, 0), Err_WrongTrack);
+    CHECK_EQ(decodeHeathHardSectorRobust(raw.data(), robust, 1, 0, 8, 0, &how), Err_WrongTrack);
+    CHECK_EQ(how, HeathDecode_Standard);
+    CHECK(memcmp(standard, robust, HeathSectorBytes_c) == 0);
+}
+
+TEST(robust_does_not_pass_a_bad_checksum)
+{
+    // a plain bad data checksum, no slip or late block: still an error
+    SyntheticSector s = makeSector(3, 1);
+    s.corruptDataChecksum = true;
+
+    uint8_t           out[HeathSectorBytes_c];
+    HeathDecodeMethod how;
+    CHECK_EQ(decodeRobust(s, out, how), Err_InvalidDataChecksum);
 }

@@ -68,6 +68,13 @@ struct SyntheticSector
     uint16_t leadingGap   = 16;     //!< zero bytes before the header sync
     uint16_t headerGap    = 10;     //!< zero bytes between header and data sync
     std::vector<uint8_t> suffix;    //!< bytes right after the data checksum (e.g. write-gate noise)
+    std::vector<uint8_t> lateDataPrefix; //!< bytes between the header gap and the data sync, e.g. a
+                                         //!< stale sync and junk left by an earlier write
+
+    //! FM cell faults, as data bit indexes into the data block (LSB first per
+    //! byte, as the bits are sent); -1 for none
+    int      extraCellBeforeDataCell  = -1;  //!< a 0 cell between this bit's clock and data cells
+    int      extraCellBeforeClockCell = -1;  //!< a 0 cell just before this bit's clock cell
     unsigned bitOffset    = 0;      //!< extra zero data bits before everything (0-7)
     bool     oddPhase     = false;  //!< start the raw stream on a data cell instead of a clock cell
 
@@ -81,7 +88,10 @@ struct SyntheticSector
 std::vector<uint8_t> encodeRawSector(const SyntheticSector &s);
 
 //! FM-encode a sequence of data bits (MSB-first packing, clock cell first).
-std::vector<uint8_t> fmEncodeBits(const std::vector<bool> &bits, size_t rawBytes, bool oddPhase = false);
+//! extraBeforeData / extraBeforeClock insert a spurious 0 cell before that
+//! bit's data or clock cell (-1 for none).
+std::vector<uint8_t> fmEncodeBits(const std::vector<bool> &bits, size_t rawBytes, bool oddPhase = false,
+                                  int extraBeforeData = -1, int extraBeforeClock = -1);
 
 
 // ---------------------------------------------------------------------------

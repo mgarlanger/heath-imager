@@ -220,6 +220,9 @@ public:
     virtual Sector *     getSector(uint16_t sector);
     virtual uint16_t     getErrorCount();
 
+    //! computed from the tracks, so it stays right after a sector is replaced
+    virtual uint32_t     getDataSize();
+
 private:
     std::vector<Track *> tracks_m;
 

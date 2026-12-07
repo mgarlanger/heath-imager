@@ -1,4 +1,3 @@
-
 #include "h17disk.h"
 #include "hdos.h"
 
@@ -6,9 +5,11 @@
 #include <sys/stat.h>
 #include <string.h>
 #include <unistd.h>
+#include <errno.h>
+#include <filesystem>
+#include <string>
+namespace fs = std::filesystem;
 
-
-const int directoryLength = 50;
 
 static int usage(char *progName) {
 	fprintf(stderr,"Usage: %s h17disk_file\n",progName);
@@ -17,7 +18,6 @@ static int usage(char *progName) {
 
 int main(int argc, char *argv[]) {
     H17Disk *image = new(H17Disk);
-    char directoryName[directoryLength];
 
     if (argc != 2)
     {
@@ -30,26 +30,53 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    char* ptr = strrchr(argv[1], '.');
-    int length = ptr - argv[1];
-    if (length > directoryLength) {
-       length = directoryLength;
+    if (!HDOS::isValidImage(*image))
+    {
+        printf("Not an HDOS image: %s\n", argv[1]);
+        return 1;
     }
-    strncpy(directoryName, argv[1], length);
-    mkdir(directoryName, 0755);
-    chdir(directoryName);
 
-    //printf("------------------------\n");
-    //printf("  Read Complete\n");
-    //printf("------------------------\n");
-    //printf(" directoryName: %s\n", directoryName);
+    // output directory sits next to the image, named after it without the
+    // extension; with no extension, add a suffix so it can't clash with the file
+    fs::path dirPath(argv[1]);
+    if (dirPath.has_extension())
+    {
+        dirPath.replace_extension();
+    }
+    else
+    {
+        dirPath += "_files";
+    }
+    std::string directoryName = dirPath.string();
 
-    //image->analyze();
+    std::error_code ec;
+    fs::path        startDir = fs::current_path(ec);
+    bool            created  = (mkdir(directoryName.c_str(), 0777) == 0);
+
+    if (!created && (errno != EEXIST))
+    {
+        printf("Unable to create directory: %s (%s)\n", directoryName.c_str(), strerror(errno));
+        return 1;
+    }
+    if (chdir(directoryName.c_str()) != 0)
+    {
+        printf("Unable to change to directory: %s (%s)\n", directoryName.c_str(), strerror(errno));
+        return 1;
+    }
+
+    printf("Output directory: %s\n", directoryName.c_str());
 
     HDOS *hdos = new HDOS(image);
 
-    hdos->dumpInfo();
+    if (!hdos->dumpInfo())
+    {
+        // don't leave behind an empty directory this run created
+        if (created && !startDir.empty() && (chdir(startDir.c_str()) == 0))
+        {
+            fs::remove(dirPath, ec);
+        }
+        return 1;
+    }
 
     return 0;
 }
-

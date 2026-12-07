@@ -178,6 +178,48 @@ Track::getSector(uint16_t sectorNum) {
     return nullptr;
 }
 
+//! sector stored under a physical sector number
+//!
+//! Unlike getSector(), this does not depend on the sector header, which a
+//! bad read may not have.
+//!
+//! @param sectorNum   physical sector number
+//!
+//! @return the sector, or nullptr
+//!
+Sector *
+Track::getStoredSector(uint8_t sectorNum) const
+{
+    for (Sector *s : sectors_m)
+    {
+        if (s->getStoredSectorNum() == sectorNum)
+        {
+            return s;
+        }
+    }
+
+    return nullptr;
+}
+
+
+//! bytes this track takes in the file
+//!
+//! @return header plus every sector sub-block
+//!
+uint32_t
+Track::getBlockSize() const
+{
+    uint32_t size = headerSize_c;
+
+    for (Sector *s : sectors_m)
+    {
+        size += s->getBlockSize();
+    }
+
+    return size;
+}
+
+
 //! writeToFile
 //!
 //! writes the track to a file in h17disk format

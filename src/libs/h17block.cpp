@@ -1106,6 +1106,24 @@ H17DataBlock::getSector(uint8_t side,
     return nullptr; 
 }
 
+//! size of the block's data, as writeToFile() writes it
+//!
+//! @return bytes
+//!
+uint32_t
+H17DataBlock::getDataSize()
+{
+    uint32_t size = 0;
+
+    for (Track *t : tracks_m)
+    {
+        size += t->getBlockSize();
+    }
+
+    return size;
+}
+
+
 Sector *
 H17DataBlock::getSector(uint16_t sectorNum)
 {
