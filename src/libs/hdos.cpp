@@ -225,7 +225,7 @@ HDOS::loadDiskInfo(H17DataBlock *diskData,
 
     // Sectors per Track (10 for Hard-sectored)
     diskInfo.spt        = data[79];
-    printf("Sectors per Track: %d", diskInfo.spt);
+    printf("Sectors per Track: %d\n", diskInfo.spt);
 
     // TODO determine if spt is set on even version 1.0 disks, if
     // so, then fail if it's not 10.
